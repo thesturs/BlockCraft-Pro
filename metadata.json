@@ -1,0 +1,6 @@
+{
+  "name": "BlockCraft Pro Studio",
+  "description": "Unified WordPress 7.2 block suite and plugin builder combining GenerateBlocks Pro (without contact forms), Block Manager, and Lazy Blocks with zero feature conflicts and installable ZIP export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
