@@ -156,6 +156,37 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
     });
   };
 
+  const addDesignToken = () => {
+    const idx = config.designTokens.length + 1;
+    const created: StudioConfig['designTokens'][number] = {
+      id: `tok-${Date.now()}`,
+      name: `Custom Token ${idx}`,
+      variable: `--bc-token-${idx}`,
+      value: '#2563eb',
+      category: 'color',
+    };
+    onChange({ ...config, designTokens: [...config.designTokens, created] });
+    onToast('Added CSS custom property token.');
+  };
+
+  const updateTokenMeta = (
+    id: string,
+    patch: Partial<StudioConfig['designTokens'][number]>
+  ) => {
+    onChange({
+      ...config,
+      designTokens: config.designTokens.map((t) => (t.id === id ? { ...t, ...patch } : t)),
+    });
+  };
+
+  const deleteDesignToken = (id: string) => {
+    onChange({
+      ...config,
+      designTokens: config.designTokens.filter((t) => t.id !== id),
+    });
+    onToast('Removed CSS token.');
+  };
+
   // Conditions mutations
   const addCondition = () => {
     const created: DisplayCondition = {
@@ -281,6 +312,33 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
       ...config,
       patterns: config.patterns.map((p) => (p.id === id ? { ...p, enabled: !p.enabled } : p)),
     });
+  };
+
+  const addPattern = () => {
+    const idx = config.patterns.length + 1;
+    const slug = `custom-pattern-${idx}`;
+    const created: StudioConfig['patterns'][number] = {
+      id: `pat-${Date.now()}`,
+      title: `Custom Pattern ${idx}`,
+      slug,
+      category: 'blockcraft-patterns',
+      description: 'Reusable block wireframe pattern.',
+      enabled: true,
+      blockMarkup:
+        '<!-- wp:blockcraft/element {"tagName":"section"} -->\n<!-- wp:blockcraft/text {"tagName":"h2","content":"Section Heading"} /-->\n<!-- /wp:blockcraft/element -->',
+    };
+    onChange({ ...config, patterns: [...config.patterns, created] });
+    setExpandedPatternId(created.id);
+    onToast(`Added pattern "${created.title}".`);
+  };
+
+  const deletePattern = (id: string) => {
+    onChange({
+      ...config,
+      patterns: config.patterns.filter((p) => p.id !== id),
+    });
+    if (expandedPatternId === id) setExpandedPatternId(null);
+    onToast('Removed local pattern.');
   };
 
   const visibleCoreBlocks = config.coreBlocks.filter((b) =>
@@ -446,48 +504,87 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
         <div className="space-y-6">
           {/* Design Tokens Row */}
           <div className="rounded-lg border border-slate-200 bg-white p-5">
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">CSS Custom Property Tokens</h2>
+                <h2 className="text-sm font-semibold text-slate-900">
+                  CSS Custom Property Tokens ({config.designTokens.length})
+                </h2>
                 <p className="text-xs text-slate-500">Compiled to :root in assets/css/blockcraft-frontend.css</p>
               </div>
-              <button
-                type="button"
-                onClick={() => copyText(compiledCssPreview, 'Compiled Global Styles CSS')}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-              >
-                <Copy className="h-3.5 w-3.5" />
-                Copy Compiled CSS
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={addDesignToken}
+                  className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add Token
+                </button>
+                <button
+                  type="button"
+                  onClick={() => copyText(compiledCssPreview, 'Compiled Global Styles CSS')}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  Copy Compiled CSS
+                </button>
+              </div>
             </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {config.designTokens.map((tok) => (
-                <div key={tok.id} className="flex items-center justify-between gap-3 rounded-md border border-slate-200 bg-slate-50/60 px-3 py-2">
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-medium text-slate-900">{tok.name}</div>
-                    <div className="font-mono text-[11px] text-slate-500">{tok.variable}</div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {tok.category === 'color' && (
+            {config.designTokens.length === 0 ? (
+              <div className="rounded-md border border-dashed border-slate-200 bg-slate-50/70 px-4 py-6 text-center">
+                <p className="text-xs text-slate-600">
+                  No CSS custom property tokens defined yet. Add tokens to emit reusable <code className="font-mono">:root</code> variables.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {config.designTokens.map((tok) => (
+                  <div key={tok.id} className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50/60 px-3 py-2">
+                    <div className="min-w-0 flex-1 space-y-1">
                       <input
-                        type="color"
-                        aria-label={`${tok.name} color`}
-                        value={tok.value.startsWith('#') ? tok.value : '#2563eb'}
-                        onChange={(e) => updateTokenValue(tok.id, e.target.value)}
-                        className="h-7 w-7 cursor-pointer rounded border border-slate-200 bg-white p-0.5"
+                        type="text"
+                        aria-label="Token label"
+                        value={tok.name}
+                        onChange={(e) => updateTokenMeta(tok.id, { name: e.target.value })}
+                        className="w-full truncate rounded border border-transparent bg-transparent px-1 text-xs font-medium text-slate-900 hover:border-slate-200 focus:border-blue-500 focus:bg-white focus:outline-none"
                       />
-                    )}
-                    <input
-                      type="text"
-                      aria-label={`${tok.name} value`}
-                      value={tok.value}
-                      onChange={(e) => updateTokenValue(tok.id, e.target.value)}
-                      className="w-24 rounded border border-slate-200 bg-white px-2 py-1 font-mono text-xs text-slate-900"
-                    />
+                      <input
+                        type="text"
+                        aria-label="CSS variable name"
+                        value={tok.variable}
+                        onChange={(e) => updateTokenMeta(tok.id, { variable: e.target.value })}
+                        className="w-full truncate rounded border border-transparent bg-transparent px-1 font-mono text-[11px] text-slate-500 hover:border-slate-200 focus:border-blue-500 focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {tok.category === 'color' && (
+                        <input
+                          type="color"
+                          aria-label={`${tok.name} color`}
+                          value={tok.value.startsWith('#') ? tok.value : '#2563eb'}
+                          onChange={(e) => updateTokenValue(tok.id, e.target.value)}
+                          className="h-7 w-7 cursor-pointer rounded border border-slate-200 bg-white p-0.5"
+                        />
+                      )}
+                      <input
+                        type="text"
+                        aria-label={`${tok.name} value`}
+                        value={tok.value}
+                        onChange={(e) => updateTokenValue(tok.id, e.target.value)}
+                        className="w-24 rounded border border-slate-200 bg-white px-2 py-1 font-mono text-xs text-slate-900"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Delete ${tok.name}`}
+                        onClick={() => deleteDesignToken(tok.id)}
+                        className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Global Style Editor Split */}
@@ -507,22 +604,26 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
                 </button>
               </div>
               <div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
-                {config.globalStyles.map((gs) => (
-                  <div
-                    key={gs.id}
-                    className={`flex items-center justify-between gap-2 p-3.5 transition-colors ${
-                      selectedStyle?.id === gs.id ? 'bg-blue-50/70' : 'hover:bg-slate-50'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setSelectedStyleId(gs.id)}
-                      className="min-w-0 flex-1 text-left"
+                {config.globalStyles.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-500">
+                    No global style classes created yet.
+                  </div>
+                ) : (
+                  config.globalStyles.map((gs) => (
+                    <div
+                      key={gs.id}
+                      className={`flex items-center justify-between gap-2 p-3.5 transition-colors ${
+                        selectedStyle?.id === gs.id ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                      }`}
                     >
-                      <div className="truncate text-sm font-semibold text-slate-900">{gs.name}</div>
-                      <div className="font-mono text-xs text-blue-600">{gs.selector}</div>
-                    </button>
-                    {config.globalStyles.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedStyleId(gs.id)}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <div className="truncate text-sm font-semibold text-slate-900">{gs.name}</div>
+                        <div className="font-mono text-xs text-blue-600">{gs.selector}</div>
+                      </button>
                       <button
                         type="button"
                         aria-label={`Delete ${gs.name}`}
@@ -531,14 +632,28 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
-                    )}
-                  </div>
-                ))}
+                    </div>
+                  ))
+                )}
               </div>
             </div>
 
             {/* Editor + Live Preview */}
-            {selectedStyle && (
+            {!selectedStyle ? (
+              <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-10 text-center lg:col-span-8">
+                <p className="text-sm font-semibold text-slate-900">Start with a clean CSS system</p>
+                <p className="mt-1 max-w-md text-xs text-slate-600">
+                  Create reusable utility or component classes with desktop, hover, tablet, and mobile overrides compiled cleanly into your plugin stylesheet.
+                </p>
+                <button
+                  type="button"
+                  onClick={addGlobalStyle}
+                  className="mt-4 inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add First Class
+                </button>
+              </div>
+            ) : (
               <div className="space-y-5 lg:col-span-8">
                 <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -731,7 +846,22 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
             </div>
 
             <div className="space-y-4">
-              {config.conditions.map((cond) => (
+              {config.conditions.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-8 text-center">
+                  <p className="text-sm font-semibold text-slate-900">No display conditions configured</p>
+                  <p className="mt-1 text-xs text-slate-600">
+                    Add rules to conditionally render blocks, overlays, or code snippets by user role, device, schedule, URL, or post meta.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={addCondition}
+                    className="mt-4 inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add First Condition
+                  </button>
+                </div>
+              ) : (
+                config.conditions.map((cond) => (
                 <div key={cond.id} className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
@@ -837,7 +967,7 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
                     + Add Rule Row
                   </button>
                 </div>
-              ))}
+              )))}
             </div>
           </div>
         </div>
@@ -865,7 +995,22 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
           </div>
 
           <div className="space-y-4">
-            {config.overlays.map((ov) => (
+            {config.overlays.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-8 text-center">
+                <p className="text-sm font-semibold text-slate-900">No overlay panels configured</p>
+                <p className="mt-1 text-xs text-slate-600">
+                  No popups, modals, or drawers are bundled by default. Create one whenever you need an interactive overlay.
+                </p>
+                <button
+                  type="button"
+                  onClick={addOverlay}
+                  className="mt-4 inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Create First Overlay
+                </button>
+              </div>
+            ) : (
+              config.overlays.map((ov) => (
               <div key={ov.id} className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -979,7 +1124,7 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
                   </label>
                 </div>
               </div>
-            ))}
+            )))}
           </div>
         </div>
       )}
@@ -1003,40 +1148,46 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-              {config.assets.map((asset) => (
-                <div
-                  key={asset.id}
-                  className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-3.5"
-                >
+            {config.assets.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/60 px-4 py-6 text-center text-xs text-slate-600">
+                No custom SVG assets added yet. Use the form below to register reusable icons, shapes, or dividers.
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+                {config.assets.map((asset) => (
                   <div
-                    className="flex h-12 items-center justify-center text-slate-700 [&>svg]:h-8 [&>svg]:w-8"
-                    dangerouslySetInnerHTML={{ __html: asset.svg }}
-                  />
-                  <div className="mt-3">
-                    <div className="truncate text-xs font-medium text-slate-900">{asset.name}</div>
-                    <div className="text-[11px] text-slate-500">{asset.category}</div>
+                    key={asset.id}
+                    className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-3.5"
+                  >
+                    <div
+                      className="flex h-12 items-center justify-center text-slate-700 [&>svg]:h-8 [&>svg]:w-8"
+                      dangerouslySetInnerHTML={{ __html: asset.svg }}
+                    />
+                    <div className="mt-3">
+                      <div className="truncate text-xs font-medium text-slate-900">{asset.name}</div>
+                      <div className="text-[11px] text-slate-500">{asset.category}</div>
+                    </div>
+                    <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => copyText(asset.svg, `${asset.name} SVG`)}
+                        className="text-[11px] font-medium text-blue-600 hover:underline"
+                      >
+                        Copy SVG
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${asset.name}`}
+                        onClick={() => deleteAsset(asset.id)}
+                        className="text-slate-400 hover:text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
-                  <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => copyText(asset.svg, `${asset.name} SVG`)}
-                      className="text-[11px] font-medium text-blue-600 hover:underline"
-                    >
-                      Copy SVG
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${asset.name}`}
-                      onClick={() => deleteAsset(asset.id)}
-                      className="text-slate-400 hover:text-red-600"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
 
             <form
               onSubmit={addSvgAsset}
@@ -1076,63 +1227,96 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
 
           {/* Local Pattern Library */}
           <div className="space-y-4 border-t border-slate-200 pt-6">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">
-                Local Wireframe Pattern Library ({config.patterns.length})
-              </h2>
-              <p className="text-xs text-slate-600">
-                Registered via register_block_pattern() on activation. Contact form patterns are excluded.
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Local Wireframe Pattern Library ({config.patterns.length})
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Registered via register_block_pattern() on activation. Contact form patterns are excluded.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={addPattern}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add Pattern
+              </button>
             </div>
-            <div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
-              {config.patterns.map((pat) => {
-                const expanded = expandedPatternId === pat.id;
-                return (
-                  <div key={pat.id} className="p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <h3 className="text-sm font-semibold text-slate-900">{pat.title}</h3>
-                        <p className="text-xs text-slate-500">
-                          {pat.slug} · {pat.description}
-                        </p>
+            {config.patterns.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-8 text-center">
+                <p className="text-sm font-semibold text-slate-900">No local patterns registered</p>
+                <p className="mt-1 text-xs text-slate-600">
+                  Your WordPress site starts without pre-seeded starter patterns. Add custom wireframe patterns whenever needed.
+                </p>
+                <button
+                  type="button"
+                  onClick={addPattern}
+                  className="mt-4 inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add First Pattern
+                </button>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+                {config.patterns.map((pat) => {
+                  const expanded = expandedPatternId === pat.id;
+                  return (
+                    <div key={pat.id} className="p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h3 className="text-sm font-semibold text-slate-900">{pat.title}</h3>
+                          <p className="text-xs text-slate-500">
+                            {pat.slug} · {pat.description}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedPatternId(expanded ? null : pat.id)}
+                            className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            {expanded ? 'Hide Markup' : 'View Markup'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => copyText(pat.blockMarkup, pat.title)}
+                            className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            Copy
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => togglePattern(pat.id)}
+                            className={`rounded-md border px-2.5 py-1 text-xs font-medium ${
+                              pat.enabled
+                                ? 'border-blue-200 bg-blue-50 text-blue-700'
+                                : 'border-slate-200 text-slate-500'
+                            }`}
+                          >
+                            {pat.enabled ? 'Registered' : 'Hidden'}
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete ${pat.title}`}
+                            onClick={() => deletePattern(pat.id)}
+                            className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-red-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setExpandedPatternId(expanded ? null : pat.id)}
-                          className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                        >
-                          {expanded ? 'Hide Markup' : 'View Markup'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => copyText(pat.blockMarkup, pat.title)}
-                          className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                        >
-                          Copy
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => togglePattern(pat.id)}
-                          className={`rounded-md border px-2.5 py-1 text-xs font-medium ${
-                            pat.enabled
-                              ? 'border-blue-200 bg-blue-50 text-blue-700'
-                              : 'border-slate-200 text-slate-500'
-                          }`}
-                        >
-                          {pat.enabled ? 'Registered' : 'Hidden'}
-                        </button>
-                      </div>
+                      {expanded && (
+                        <pre className="mt-3 overflow-x-auto rounded-md border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-800">
+                          {pat.blockMarkup}
+                        </pre>
+                      )}
                     </div>
-                    {expanded && (
-                      <pre className="mt-3 overflow-x-auto rounded-md border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-800">
-                        {pat.blockMarkup}
-                      </pre>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}

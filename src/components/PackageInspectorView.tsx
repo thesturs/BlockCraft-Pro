@@ -4,17 +4,19 @@ import {
   Copy,
   Download,
   FileCode2,
+  FolderPlus,
   RotateCcw,
   Search,
   Upload,
 } from 'lucide-react';
 import { StudioConfig } from '../types/plugin';
 import { compilePluginFiles, GeneratedPluginFile } from '../compiler/pluginPackageCompiler';
-import { validateImportedConfig } from '../utils/storage';
+import { countUserRecords, validateImportedConfig } from '../utils/storage';
 
 interface PackageInspectorViewProps {
   config: StudioConfig;
   onImportConfig: (next: StudioConfig) => void;
+  onLoadSampleKit: () => void;
   onResetDefaults: () => void;
   onExportZip: () => void;
   isExporting: boolean;
@@ -29,12 +31,14 @@ function formatBytes(bytes: number): string {
 export const PackageInspectorView: React.FC<PackageInspectorViewProps> = ({
   config,
   onImportConfig,
+  onLoadSampleKit,
   onResetDefaults,
   onExportZip,
   isExporting,
   onToast,
 }) => {
   const files = useMemo(() => compilePluginFiles(config), [config]);
+  const userRecordCount = useMemo(() => countUserRecords(config), [config]);
   const [search, setSearch] = useState('');
   const [selectedPath, setSelectedPath] = useState<string>(files[0]?.path ?? '');
   const [importError, setImportError] = useState<string | null>(null);
@@ -114,7 +118,8 @@ export const PackageInspectorView: React.FC<PackageInspectorViewProps> = ({
           </h1>
           <p className="mt-1 text-sm text-slate-600">
             <span className="font-mono tabular-nums">{files.length}</span> compiled files ·{' '}
-            <span className="font-mono tabular-nums">{formatBytes(totalBytes)}</span> uncompressed · Ready for WordPress {config.wpTestedUpTo} (PHP {config.phpRequires}+)
+            <span className="font-mono tabular-nums">{formatBytes(totalBytes)}</span> uncompressed ·{' '}
+            {userRecordCount === 0 ? 'Clean production build (0 samples)' : `${userRecordCount} configured item${userRecordCount === 1 ? '' : 's'}`} · WordPress {config.wpTestedUpTo}
           </p>
         </div>
 
@@ -140,13 +145,23 @@ export const PackageInspectorView: React.FC<PackageInspectorViewProps> = ({
           >
             <FileCode2 className="h-3.5 w-3.5" /> Export JSON
           </button>
-          <button
-            type="button"
-            onClick={onResetDefaults}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-          >
-            <RotateCcw className="h-3.5 w-3.5" /> Reset Defaults
-          </button>
+          {userRecordCount === 0 ? (
+            <button
+              type="button"
+              onClick={onLoadSampleKit}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+            >
+              <FolderPlus className="h-3.5 w-3.5" /> Load Sample Kit
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onResetDefaults}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> Clear to Clean Slate
+            </button>
+          )}
           <button
             type="button"
             onClick={onExportZip}

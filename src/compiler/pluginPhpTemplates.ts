@@ -62,18 +62,21 @@ export function compileGlobalStylesCss(config: StudioConfig): string {
     })
     .join('\n\n');
 
+  const customSections: string[] = [];
+  if (tokenLines) {
+    customSections.push(`:root {\n${tokenLines}\n}`);
+  }
+  if (styleRules) {
+    customSections.push(styleRules);
+  }
+  const customBlock = customSections.length > 0 ? `${customSections.join('\n\n')}\n\n` : '';
+
   return `/**
  * BlockCraft Pro v${config.pluginVersion} — Compiled Design Tokens & Global Styles
  * WordPress ${config.wpRequiresAtLeast}–${config.wpTestedUpTo} Ready · Zero Contact Form Overhead
  */
 
-:root {
-${tokenLines}
-}
-
-${styleRules}
-
-/* Core & Interactive Component Baselines */
+${customBlock}/* Core & Interactive Component Baselines */
 .bc-element {
   box-sizing: border-box;
   position: relative;
@@ -185,7 +188,7 @@ export function generateMainPluginPhp(config: StudioConfig): string {
 /**
  * Plugin Name:       ${config.pluginName}
  * Plugin URI:        https://blockcraft.local/
- * Description:       Unified 4-in-1 WordPress ${config.wpTestedUpTo} suite combining GenerateBlocks Pro (without contact forms), Block Manager, Lazy Blocks Pro (30 controls, conditional logic, scoped CSS/JS, context, preloading & SEO indexing), and FluentSnippets (flat-file zero-DB snippets, quarantine, Safe Mode & Standalone MU runner).
+ * Description:       Unified 5-in-1 WordPress ${config.wpTestedUpTo} suite combining GenerateBlocks Pro (without contact forms), Block Manager, Lazy Blocks Pro, FluentSnippets flat-file engine, and Lightweight Block Animations.
  * Version:           ${config.pluginVersion}
  * Requires at least: ${config.wpRequiresAtLeast}
  * Tested up to:      ${config.wpTestedUpTo}
@@ -196,17 +199,25 @@ export function generateMainPluginPhp(config: StudioConfig): string {
  * Text Domain:       ${config.pluginSlug}
  */
 
-declare(strict_types=1);
-
 namespace ${config.phpNamespace};
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'BLOCKCRAFT_VERSION', '${config.pluginVersion}' );
-define( 'BLOCKCRAFT_FILE', __FILE__ );
-define( 'BLOCKCRAFT_DIR', plugin_dir_path( __FILE__ ) );
-define( 'BLOCKCRAFT_URL', plugin_dir_url( __FILE__ ) );
-define( 'BLOCKCRAFT_OPTION_KEY', '${config.pluginSlug}_studio_settings' );
+if ( ! defined( 'BLOCKCRAFT_VERSION' ) ) {
+	define( 'BLOCKCRAFT_VERSION', '${config.pluginVersion}' );
+}
+if ( ! defined( 'BLOCKCRAFT_FILE' ) ) {
+	define( 'BLOCKCRAFT_FILE', __FILE__ );
+}
+if ( ! defined( 'BLOCKCRAFT_DIR' ) ) {
+	define( 'BLOCKCRAFT_DIR', plugin_dir_path( __FILE__ ) );
+}
+if ( ! defined( 'BLOCKCRAFT_URL' ) ) {
+	define( 'BLOCKCRAFT_URL', plugin_dir_url( __FILE__ ) );
+}
+if ( ! defined( 'BLOCKCRAFT_OPTION_KEY' ) ) {
+	define( 'BLOCKCRAFT_OPTION_KEY', '${config.pluginSlug}_studio_settings' );
+}
 
 require_once BLOCKCRAFT_DIR . 'includes/class-category-registry.php';
 require_once BLOCKCRAFT_DIR . 'includes/class-global-styles.php';
@@ -225,7 +236,7 @@ require_once BLOCKCRAFT_DIR . 'includes/class-plugin.php';
 
 register_activation_hook(
 	__FILE__,
-	static function (): void {
+	static function () {
 		$defaults_path = BLOCKCRAFT_DIR . 'config/studio-defaults.json';
 		if ( ! get_option( BLOCKCRAFT_OPTION_KEY ) && file_exists( $defaults_path ) ) {
 			$json = file_get_contents( $defaults_path );
@@ -239,7 +250,7 @@ register_activation_hook(
 
 add_action(
 	'plugins_loaded',
-	static function (): void {
+	static function () {
 		Plugin::instance()->boot();
 	}
 );
@@ -248,8 +259,6 @@ add_action(
 
 export function generatePluginOrchestratorPhp(config: StudioConfig): string {
   return `<?php
-declare(strict_types=1);
-
 namespace ${config.phpNamespace};
 
 defined( 'ABSPATH' ) || exit;
@@ -308,14 +317,14 @@ final class Plugin {
 		( new CustomBlockBuilder( $this->settings, $handlebars ) )->register();
 
 		// Flat-file zero-DB Code Snippets Engine (FluentSnippets-equivalent)
-		( new SnippetManager( $this->settings, $conditions ) )->register();
+		$snippet_manager = new SnippetManager( $this->settings, $conditions );
+		$snippet_manager->register();
 
 		// Lightweight Block Animations Engine (universal across all Gutenberg blocks)
 		( new Animations( $this->settings ) )->register();
 
-		if ( is_admin() ) {
-			( new AdminPage( $this->settings ) )->register();
-		}
+		// Register AdminPage unconditionally so REST API endpoints register on REST_REQUEST
+		( new AdminPage( $this->settings, $snippet_manager ) )->register();
 
 		add_action( 'wp_enqueue_scripts', array( $this, 'register_frontend_assets' ) );
 		add_action( 'enqueue_block_editor_assets', array( $this, 'enqueue_editor_assets' ) );
@@ -342,6 +351,9 @@ final class Plugin {
 	}
 
 	public function enqueue_editor_assets(): void {
+		$saved   = get_option( BLOCKCRAFT_OPTION_KEY );
+		$current = is_array( $saved ) ? $saved : $this->settings;
+
 		wp_enqueue_script(
 			'blockcraft-editor',
 			BLOCKCRAFT_URL . 'assets/js/blockcraft-editor.js',
@@ -354,15 +366,15 @@ final class Plugin {
 			'BlockCraftEditorData',
 			array(
 				'version'      => BLOCKCRAFT_VERSION,
-				'categories'   => $this->settings['categories'] ?? array(),
-				'globalStyles' => $this->settings['globalStyles'] ?? array(),
-				'conditions'   => $this->settings['conditions'] ?? array(),
-				'overlays'     => $this->settings['overlays'] ?? array(),
-				'assets'       => $this->settings['assets'] ?? array(),
-				'blockManager' => $this->settings['blockManager'] ?? array(),
-				'customBlocks' => $this->settings['customBlocks'] ?? array(),
-				'fieldGroups'  => $this->settings['fieldGroups'] ?? array(),
-				'animations'   => $this->settings['animations'] ?? array(),
+				'categories'   => $current['categories'] ?? array(),
+				'globalStyles' => $current['globalStyles'] ?? array(),
+				'conditions'   => $current['conditions'] ?? array(),
+				'overlays'     => $current['overlays'] ?? array(),
+				'assets'       => $current['assets'] ?? array(),
+				'blockManager' => $current['blockManager'] ?? array(),
+				'customBlocks' => $current['customBlocks'] ?? array(),
+				'fieldGroups'  => $current['fieldGroups'] ?? array(),
+				'animations'   => $current['animations'] ?? array(),
 			)
 		);
 	}
@@ -372,8 +384,6 @@ final class Plugin {
 
 export function generateCategoryRegistryPhp(config: StudioConfig): string {
   return `<?php
-declare(strict_types=1);
-
 namespace ${config.phpNamespace};
 
 defined( 'ABSPATH' ) || exit;
@@ -389,7 +399,8 @@ final class CategoryRegistry {
 		add_filter( 'block_categories_all', array( $this, 'register_categories' ), 10, 2 );
 	}
 
-	public function register_categories( array $categories ): array {
+	public function register_categories( $categories, $editor_context = null ): array {
+		$categories = is_array( $categories ) ? $categories : array();
 		$configured = $this->settings['categories'] ?? array();
 		$existing   = wp_list_pluck( $categories, 'slug' );
 		$custom     = array();
@@ -415,8 +426,6 @@ final class CategoryRegistry {
 
 export function generateGlobalStylesPhp(config: StudioConfig): string {
   return `<?php
-declare(strict_types=1);
-
 namespace ${config.phpNamespace};
 
 defined( 'ABSPATH' ) || exit;
@@ -434,7 +443,24 @@ final class GlobalStyles {
 	}
 
 	public function enqueue_inline_overrides(): void {
-		$css = $this->compile_tokens_css();
+		$uploads = wp_upload_dir();
+		if ( empty( $uploads['error'] ) && ! empty( $uploads['basedir'] ) && ! empty( $uploads['baseurl'] ) ) {
+			$compiled_path = trailingslashit( $uploads['basedir'] ) . 'blockcraft-pro/compiled-styles.css';
+			if ( file_exists( $compiled_path ) && is_readable( $compiled_path ) ) {
+				wp_enqueue_style(
+					'blockcraft-compiled-styles',
+					trailingslashit( $uploads['baseurl'] ) . 'blockcraft-pro/compiled-styles.css',
+					array( 'blockcraft-frontend' ),
+					(string) ( @filemtime( $compiled_path ) ?: BLOCKCRAFT_VERSION )
+				);
+				return;
+			}
+		}
+
+		$cached_css = get_option( 'blockcraft_compiled_css', '' );
+		$css        = is_string( $cached_css ) && '' !== trim( $cached_css )
+			? $cached_css
+			: self::compile_full_css( $this->settings );
 		if ( '' !== $css ) {
 			wp_add_inline_style( 'blockcraft-frontend', $css );
 		}
@@ -447,22 +473,137 @@ final class GlobalStyles {
 			array(),
 			BLOCKCRAFT_VERSION
 		);
-	}
 
-	private function compile_tokens_css(): string {
-		$tokens = $this->settings['designTokens'] ?? array();
-		if ( empty( $tokens ) ) {
-			return '';
-		}
-		$lines = array();
-		foreach ( $tokens as $token ) {
-			$var = preg_replace( '/[^a-zA-Z0-9_-]/', '', (string) ( $token['variable'] ?? '' ) );
-			$val = sanitize_text_field( (string) ( $token['value'] ?? '' ) );
-			if ( str_starts_with( $var, '--' ) && '' !== $val ) {
-				$lines[] = sprintf( '%s:%s;', $var, $val );
+		$uploads = wp_upload_dir();
+		if ( empty( $uploads['error'] ) && ! empty( $uploads['basedir'] ) && ! empty( $uploads['baseurl'] ) ) {
+			$compiled_path = trailingslashit( $uploads['basedir'] ) . 'blockcraft-pro/compiled-styles.css';
+			if ( file_exists( $compiled_path ) && is_readable( $compiled_path ) ) {
+				wp_enqueue_style(
+					'blockcraft-editor-compiled-styles',
+					trailingslashit( $uploads['baseurl'] ) . 'blockcraft-pro/compiled-styles.css',
+					array( 'blockcraft-editor-preview' ),
+					(string) ( @filemtime( $compiled_path ) ?: BLOCKCRAFT_VERSION )
+				);
+				return;
 			}
 		}
-		return empty( $lines ) ? '' : ':root{' . implode( '', $lines ) . '}';
+
+		$cached_css = get_option( 'blockcraft_compiled_css', '' );
+		$css        = is_string( $cached_css ) && '' !== trim( $cached_css )
+			? $cached_css
+			: self::compile_full_css( $this->settings );
+		if ( '' !== $css ) {
+			wp_add_inline_style( 'blockcraft-editor-preview', $css );
+		}
+	}
+
+	public static function compile_full_css( array $settings ): string {
+		$parts  = array();
+		$tokens = (array) ( $settings['designTokens'] ?? array() );
+		if ( ! empty( $tokens ) ) {
+			$token_lines = array();
+			foreach ( $tokens as $token ) {
+				if ( ! is_array( $token ) ) {
+					continue;
+				}
+				$var = (string) preg_replace( '/[^a-zA-Z0-9_-]/', '', (string) ( $token['variable'] ?? '' ) );
+				$val = self::sanitize_css_value( (string) ( $token['value'] ?? '' ) );
+				if ( str_starts_with( $var, '--' ) && '' !== $val ) {
+					$token_lines[] = sprintf( '  %s: %s;', $var, $val );
+				}
+			}
+			if ( ! empty( $token_lines ) ) {
+				$parts[] = ":root {\\n" . implode( "\\n", $token_lines ) . "\\n}";
+			}
+		}
+
+		$styles = (array) ( $settings['globalStyles'] ?? array() );
+		foreach ( $styles as $gs ) {
+			if ( ! is_array( $gs ) ) {
+				continue;
+			}
+			$selector = self::sanitize_css_selector( (string) ( $gs['selector'] ?? '' ) );
+			if ( '' === $selector ) {
+				continue;
+			}
+
+			$base_lines  = self::compile_declarations( is_array( $gs['base'] ?? null ) ? $gs['base'] : array() );
+			$extra_lines = self::sanitize_custom_css_lines( (string) ( $gs['customCss'] ?? '' ) );
+			$merged_base = array_merge( $base_lines, $extra_lines );
+			if ( ! empty( $merged_base ) ) {
+				$parts[] = $selector . " {\\n" . implode( "\\n", $merged_base ) . "\\n}";
+			}
+
+			$hover_lines = self::compile_declarations( is_array( $gs['hover'] ?? null ) ? $gs['hover'] : array() );
+			if ( ! empty( $hover_lines ) ) {
+				$parts[] = $selector . ':hover, ' . $selector . ":focus-visible {\\n" . implode( "\\n", $hover_lines ) . "\\n}";
+			}
+
+			$tablet_lines = self::compile_declarations( is_array( $gs['tablet'] ?? null ) ? $gs['tablet'] : array() );
+			if ( ! empty( $tablet_lines ) ) {
+				$parts[] = "@media (max-width: 1024px) {\\n  " . $selector . " {\\n  " . implode( "\\n  ", $tablet_lines ) . "\\n  }\\n}";
+			}
+
+			$mobile_lines = self::compile_declarations( is_array( $gs['mobile'] ?? null ) ? $gs['mobile'] : array() );
+			if ( ! empty( $mobile_lines ) ) {
+				$parts[] = "@media (max-width: 767px) {\\n  " . $selector . " {\\n  " . implode( "\\n  ", $mobile_lines ) . "\\n  }\\n}";
+			}
+		}
+
+		return implode( "\\n\\n", $parts );
+	}
+
+	private static function compile_declarations( array $decl ): array {
+		$map = array(
+			'backgroundColor' => 'background-color',
+			'color'           => 'color',
+			'padding'         => 'padding',
+			'borderRadius'    => 'border-radius',
+			'border'          => 'border',
+			'fontSize'        => 'font-size',
+			'fontWeight'      => 'font-weight',
+			'gap'             => 'gap',
+			'display'         => 'display',
+			'boxShadow'       => 'box-shadow',
+			'transform'       => 'transform',
+			'transition'      => 'transition',
+		);
+		$lines = array();
+		foreach ( $map as $key => $prop ) {
+			if ( ! isset( $decl[ $key ] ) ) {
+				continue;
+			}
+			$val = self::sanitize_css_value( (string) $decl[ $key ] );
+			if ( '' !== $val ) {
+				$lines[] = sprintf( '  %s: %s;', $prop, $val );
+			}
+		}
+		return $lines;
+	}
+
+	private static function sanitize_css_selector( string $selector ): string {
+		$clean = trim( (string) preg_replace( '/[^a-zA-Z0-9._\\-\\s,:>+~\\[\\]="()]/', '', $selector ) );
+		return $clean;
+	}
+
+	private static function sanitize_css_value( string $value ): string {
+		$clean = str_replace( array( '{', '}', ';', '<', '>' ), '', $value );
+		return trim( sanitize_text_field( $clean ) );
+	}
+
+	private static function sanitize_custom_css_lines( string $raw ): array {
+		$out = array();
+		foreach ( preg_split( '/\\r\\n|\\r|\\n/', $raw ) ?: array() as $line ) {
+			$trimmed = trim( str_replace( array( '{', '}', '<', '>' ), '', $line ) );
+			if ( '' === $trimmed || ! str_contains( $trimmed, ':' ) ) {
+				continue;
+			}
+			if ( ! str_ends_with( $trimmed, ';' ) ) {
+				$trimmed .= ';';
+			}
+			$out[] = '  ' . $trimmed;
+		}
+		return $out;
 	}
 }
 `;
@@ -470,8 +611,6 @@ final class GlobalStyles {
 
 export function generateDynamicTagsPhp(config: StudioConfig): string {
   return `<?php
-declare(strict_types=1);
-
 namespace ${config.phpNamespace};
 
 defined( 'ABSPATH' ) || exit;
@@ -487,18 +626,19 @@ final class DynamicTags {
 		add_filter( 'render_block', array( $this, 'filter_block_output' ), 15, 2 );
 	}
 
-	public function filter_block_output( string $block_content, array $block ): string {
+	public function filter_block_output( $block_content, $block = array() ): string {
+		$block_content = (string) $block_content;
 		if ( ! str_contains( $block_content, '{{' ) ) {
 			return $block_content;
 		}
-		return $this->resolve_string( $block_content, get_the_ID() ?: 0 );
+		return $this->resolve_string( $block_content, (int) ( get_the_ID() ?: 0 ) );
 	}
 
 	public function resolve_string( string $content, int $post_id = 0 ): string {
 		$post = $post_id > 0 ? get_post( $post_id ) : get_post();
 
 		$content = (string) preg_replace_callback(
-			'/\{\{(post_meta|user_meta|option_meta|term_meta)\s+key=["\']([^"\']+)["\']\}\}/',
+			'~\\{\\{(post_meta|user_meta|option_meta|term_meta)\\s+key=["\\\']([^"\\\']+)["\\\']\\}\\}~',
 			static function ( array $m ) use ( $post ): string {
 				$source = $m[1];
 				$key    = sanitize_key( $m[2] );
@@ -546,8 +686,6 @@ final class DynamicTags {
 
 export function generateConditionsPhp(config: StudioConfig): string {
   return `<?php
-declare(strict_types=1);
-
 namespace ${config.phpNamespace};
 
 defined( 'ABSPATH' ) || exit;
@@ -569,8 +707,10 @@ final class Conditions {
 		add_filter( 'render_block', array( $this, 'apply_block_conditions' ), 10, 2 );
 	}
 
-	public function apply_block_conditions( string $block_content, array $block ): string {
-		$condition_id = (string) ( $block['attrs']['bcConditionId'] ?? '' );
+	public function apply_block_conditions( $block_content, $block = array() ): string {
+		$block_content = (string) $block_content;
+		$block         = is_array( $block ) ? $block : array();
+		$condition_id  = (string) ( $block['attrs']['bcConditionId'] ?? '' );
 		if ( '' === $condition_id ) {
 			return $block_content;
 		}
@@ -652,14 +792,20 @@ final class Conditions {
 				return true;
 		}
 
-		return match ( $operator ) {
-			'is'       => $actual === $expected,
-			'is_not'   => $actual !== $expected,
-			'contains' => '' !== $expected && str_contains( $actual, $expected ),
-			'gt'       => (float) $actual > (float) $expected,
-			'lt'       => (float) $actual < (float) $expected,
-			default    => true,
-		};
+		switch ( $operator ) {
+			case 'is':
+				return $actual === $expected;
+			case 'is_not':
+				return $actual !== $expected;
+			case 'contains':
+				return '' !== $expected && str_contains( $actual, $expected );
+			case 'gt':
+				return (float) $actual > (float) $expected;
+			case 'lt':
+				return (float) $actual < (float) $expected;
+			default:
+				return true;
+		}
 	}
 }
 `;
@@ -667,8 +813,6 @@ final class Conditions {
 
 export function generateOverlaysPhp(config: StudioConfig): string {
   return `<?php
-declare(strict_types=1);
-
 namespace ${config.phpNamespace};
 
 defined( 'ABSPATH' ) || exit;
@@ -753,8 +897,6 @@ final class Overlays {
 
 export function generateCoreBlocksPhp(config: StudioConfig): string {
   return `<?php
-declare(strict_types=1);
-
 namespace ${config.phpNamespace};
 
 defined( 'ABSPATH' ) || exit;
@@ -793,8 +935,10 @@ final class CoreBlocks {
 		}
 	}
 
-	public function render_core_block( array $attributes, string $content, \\WP_Block $block ): string {
-		$name = (string) $block->name;
+	public function render_core_block( $attributes, $content = '', $block = null ): string {
+		$attributes = is_array( $attributes ) ? $attributes : array();
+		$content    = (string) $content;
+		$name       = ( is_object( $block ) && isset( $block->name ) ) ? (string) $block->name : '';
 		if ( in_array( $name, array( '${config.pluginSlug}/tabs', '${config.pluginSlug}/accordion', '${config.pluginSlug}/carousel', '${config.pluginSlug}/navigation' ), true ) ) {
 			wp_enqueue_script( 'blockcraft-frontend' );
 		}
@@ -876,8 +1020,6 @@ final class CoreBlocks {
 
 export function generateBlockManagerPhp(config: StudioConfig): string {
   return `<?php
-declare(strict_types=1);
-
 namespace ${config.phpNamespace};
 
 defined( 'ABSPATH' ) || exit;
@@ -904,7 +1046,7 @@ final class BlockManager {
 		return array_values( array_unique( (array) apply_filters( 'blockcraft_disabled_blocks', $disabled ) ) );
 	}
 
-	public function filter_allowed_blocks( $allowed_block_types, $editor_context ) {
+	public function filter_allowed_blocks( $allowed_block_types, $editor_context = null ) {
 		$disabled = $this->get_disabled_blocks();
 		if ( empty( $disabled ) ) {
 			return $allowed_block_types;
@@ -920,7 +1062,7 @@ final class BlockManager {
 	}
 
 	public function unregister_disabled_patterns(): void {
-		if ( ! function_exists( 'unregister_block_pattern' ) || ! class_exists( '\\WP_Block_Patterns_Registry' ) ) {
+		if ( ! function_exists( 'unregister_block_pattern' ) || ! class_exists( 'WP_Block_Patterns_Registry' ) ) {
 			return;
 		}
 		$disabled = array();
@@ -943,8 +1085,6 @@ final class BlockManager {
 
 export function generateHandlebarsEnginePhp(config: StudioConfig): string {
   return `<?php
-declare(strict_types=1);
-
 namespace ${config.phpNamespace};
 
 defined( 'ABSPATH' ) || exit;
@@ -963,7 +1103,7 @@ final class HandlebarsEngine {
 
 	private function process_block( string $template, array $ctx ): string {
 		$template = (string) preg_replace_callback(
-			'/\{\{#each\s+([a-zA-Z0-9_.]+)\}\}([\s\S]*?)\{\{\/each\}\}/',
+			'~\\{\\{#each\\s+([a-zA-Z0-9_.]+)\\}\\}([\\s\\S]*?)\\{\\{/each\\}\\}~',
 			function ( array $m ) use ( $ctx ): string {
 				$list = $this->resolve_path( $ctx, $m[1] );
 				if ( ! is_array( $list ) ) {
@@ -981,21 +1121,39 @@ final class HandlebarsEngine {
 		);
 
 		$template = (string) preg_replace_callback(
-			'/\{\{#compare\s+([^\s}]+)\s+["\']?(===|==|!==|!=|>=|<=|>|<)["\']?\s+([^\s}]+)\}\}([\s\S]*?)\{\{\/compare\}\}/',
+			'~\\{\\{#compare\\s+([^\\s}]+)\\s+["\\\']?(===|==|!==|!=|>=|<=|>|<)["\\\']?\\s+([^\\s}]+)\\}\\}([\\s\\S]*?)\\{\\{/compare\\}\\}~',
 			function ( array $m ) use ( $ctx ): string {
 				$left  = $this->parse_operand( $m[1], $ctx );
 				$right = $this->parse_operand( $m[3], $ctx );
-				$pass  = match ( $m[2] ) {
-					'===' => $left === $right,
-					'=='  => (string) $left === (string) $right,
-					'!==' => $left !== $right,
-					'!='  => (string) $left !== (string) $right,
-					'>'   => (float) $left > (float) $right,
-					'>='  => (float) $left >= (float) $right,
-					'<'   => (float) $left < (float) $right,
-					'<='  => (float) $left <= (float) $right,
-					default => false,
-				};
+				switch ( $m[2] ) {
+					case '===':
+						$pass = $left === $right;
+						break;
+					case '==':
+						$pass = (string) $left === (string) $right;
+						break;
+					case '!==':
+						$pass = $left !== $right;
+						break;
+					case '!=':
+						$pass = (string) $left !== (string) $right;
+						break;
+					case '>':
+						$pass = (float) $left > (float) $right;
+						break;
+					case '>=':
+						$pass = (float) $left >= (float) $right;
+						break;
+					case '<':
+						$pass = (float) $left < (float) $right;
+						break;
+					case '<=':
+						$pass = (float) $left <= (float) $right;
+						break;
+					default:
+						$pass = false;
+						break;
+				}
 				$parts = explode( '{{else}}', $m[4], 2 );
 				return $this->process_block( $pass ? $parts[0] : ( $parts[1] ?? '' ), $ctx );
 			},
@@ -1003,7 +1161,7 @@ final class HandlebarsEngine {
 		);
 
 		$template = (string) preg_replace_callback(
-			'/\{\{#if\s+([a-zA-Z0-9_.]+)\}\}([\s\S]*?)\{\{\/if\}\}/',
+			'~\\{\\{#if\\s+([a-zA-Z0-9_.]+)\\}\\}([\\s\\S]*?)\\{\\{/if\\}\\}~',
 			function ( array $m ) use ( $ctx ): string {
 				$val   = $this->resolve_path( $ctx, $m[1] );
 				$truth = is_array( $val ) ? count( $val ) > 0 : ( is_string( $val ) ? '' !== trim( $val ) && 'false' !== strtolower( $val ) : (bool) $val );
@@ -1014,49 +1172,65 @@ final class HandlebarsEngine {
 		);
 
 		$template = (string) preg_replace_callback(
-			'/\{\{truncate\s+([a-zA-Z0-9_.]+)\s+(\d+)\}\}/',
+			'~\\{\\{truncate\\s+([a-zA-Z0-9_.]+)\\s+(\\d+)\\}\\}~',
 			function ( array $m ) use ( $ctx ): string {
 				$text = (string) ( $this->resolve_path( $ctx, $m[1] ) ?? '' );
 				$max  = max( 1, (int) $m[2] );
-				return mb_strlen( $text ) <= $max ? esc_html( $text ) : esc_html( rtrim( mb_substr( $text, 0, $max - 1 ) ) . '…' );
+				$len  = function_exists( 'mb_strlen' ) ? mb_strlen( $text ) : strlen( $text );
+				if ( $len <= $max ) {
+					return esc_html( $text );
+				}
+				$slice = function_exists( 'mb_substr' ) ? mb_substr( $text, 0, $max - 1 ) : substr( $text, 0, $max - 1 );
+				return esc_html( rtrim( $slice ) . '…' );
 			},
 			$template
 		);
 
 		$template = (string) preg_replace_callback(
-			'/\{\{math\s+([^\s}]+)\s+["\']?(\+|-|\*|\/)["\']?\s+([^\s}]+)\}\}/',
+			'~\\{\\{math\\s+([^\\s}]+)\\s+["\\\']?(\\+|-|\\*|/)["\\\']?\\s+([^\\s}]+)\\}\\}~',
 			function ( array $m ) use ( $ctx ): string {
 				$a = (float) $this->parse_operand( $m[1], $ctx );
 				$b = (float) $this->parse_operand( $m[3], $ctx );
-				return (string) match ( $m[2] ) {
-					'+' => $a + $b,
-					'-' => $a - $b,
-					'*' => $a * $b,
-					'/' => 0.0 !== $b ? round( $a / $b, 2 ) : 0,
-					default => 0,
-				};
+				switch ( $m[2] ) {
+					case '+':
+						return (string) ( $a + $b );
+					case '-':
+						return (string) ( $a - $b );
+					case '*':
+						return (string) ( $a * $b );
+					case '/':
+						return (string) ( 0.0 !== $b ? round( $a / $b, 2 ) : 0 );
+					default:
+						return '0';
+				}
 			},
 			$template
 		);
 
 		$template = (string) preg_replace_callback(
-			'/\{\{date_i18n\s+["\']([^"\']+)["\']\s+([a-zA-Z0-9_.]+)\}\}/',
+			'~\\{\\{date_i18n\\s+["\\\']([^"\\\']+)["\\\']\\s+([a-zA-Z0-9_.]+)\\}\\}~',
 			function ( array $m ) use ( $ctx ): string {
 				$raw = (string) ( $this->resolve_path( $ctx, $m[2] ) ?? '' );
 				$ts  = strtotime( $raw );
-				return false !== $ts ? esc_html( wp_date( $m[1], $ts ) ) : esc_html( $raw );
+				if ( false !== $ts ) {
+					$formatted = wp_date( $m[1], $ts );
+					return esc_html( false !== $formatted ? $formatted : $raw );
+				}
+				return esc_html( $raw );
 			},
 			$template
 		);
 
 		$template = (string) preg_replace_callback(
-			'/\{\{do_shortcode\s+["\']([^"\']+)["\']\}\}/',
-			static fn( array $m ): string => do_shortcode( $m[1] ),
+			'~\\{\\{do_shortcode\\s+["\\\']([^"\\\']+)["\\\']\\}\\}~',
+			static function ( array $m ): string {
+				return do_shortcode( $m[1] );
+			},
 			$template
 		);
 
 		$template = (string) preg_replace_callback(
-			'/\{\{wp_get_attachment_image\s+([a-zA-Z0-9_.]+)\s+["\']([^"\']+)["\']\}\}/',
+			'~\\{\\{wp_get_attachment_image\\s+([a-zA-Z0-9_.]+)\\s+["\\\']([^"\\\']+)["\\\']\\}\\}~',
 			function ( array $m ) use ( $ctx ): string {
 				$id = (int) ( $this->resolve_path( $ctx, $m[1] ) ?? 0 );
 				return $id > 0 ? wp_get_attachment_image( $id, sanitize_key( $m[2] ) ) : '';
@@ -1065,7 +1239,7 @@ final class HandlebarsEngine {
 		);
 
 		$template = (string) preg_replace_callback(
-			'/\{\{\{\s*([a-zA-Z0-9_.@]+)\s*\}\}\}/',
+			'~\\{\\{\\{\\s*([a-zA-Z0-9_.@]+)\\s*\\}\\}\\}~',
 			function ( array $m ) use ( $ctx ): string {
 				$val = $this->resolve_path( $ctx, $m[1] );
 				return is_scalar( $val ) ? wp_kses_post( (string) $val ) : '';
@@ -1074,7 +1248,7 @@ final class HandlebarsEngine {
 		);
 
 		$template = (string) preg_replace_callback(
-			'/\{\{\s*([a-zA-Z0-9_.@]+)\s*\}\}/',
+			'~\\{\\{\\s*([a-zA-Z0-9_.@]+)\\s*\\}\\}~',
 			function ( array $m ) use ( $ctx ): string {
 				$val = $this->resolve_path( $ctx, $m[1] );
 				if ( null === $val ) {
@@ -1113,8 +1287,6 @@ final class HandlebarsEngine {
 
 export function generateCustomBlockBuilderPhp(config: StudioConfig): string {
   return `<?php
-declare(strict_types=1);
-
 namespace ${config.phpNamespace};
 
 defined( 'ABSPATH' ) || exit;
@@ -1141,7 +1313,8 @@ final class CustomBlockBuilder {
 		add_filter( 'block_editor_rest_api_preload_paths', array( $this, 'preload_custom_block_data' ) );
 	}
 
-	public function preload_custom_block_data( array $paths ): array {
+	public function preload_custom_block_data( $paths ): array {
+		$paths       = is_array( $paths ) ? $paths : array();
 		$has_preload = false;
 		foreach ( (array) ( $this->settings['customBlocks'] ?? array() ) as $def ) {
 			if ( ! empty( $def['preloadPreview'] ) ) {
@@ -1157,24 +1330,77 @@ final class CustomBlockBuilder {
 	}
 
 	public function register_custom_blocks(): void {
+		$uploads     = wp_upload_dir();
+		$has_uploads = empty( $uploads['error'] ) && ! empty( $uploads['basedir'] ) && ! empty( $uploads['baseurl'] );
+
 		foreach ( (array) ( $this->settings['customBlocks'] ?? array() ) as $def ) {
 			$slug      = sanitize_title( (string) ( $def['slug'] ?? '' ) );
+			$safe_slug = sanitize_file_name( $slug );
 			$namespace = sanitize_key( (string) ( $def['namespace'] ?? '${config.pluginSlug}' ) ) ?: '${config.pluginSlug}';
-			if ( '' === $slug ) {
+			if ( '' === $slug || '' === $safe_slug ) {
 				continue;
 			}
 
-			// Register scoped per-block CSS/JS handles (loaded only when block renders)
-			$style_handle  = null;
-			$script_handle = null;
-			$css_rel       = 'assets/custom-blocks/' . $slug . '.css';
-			$js_rel        = 'assets/custom-blocks/' . $slug . '.js';
+			// Register scoped per-block CSS/JS handles (uploads compiled file -> bundled plugin file -> inline fallback)
+			$style_handle        = null;
+			$editor_style_handle = null;
+			$script_handle       = null;
+			$css_rel             = 'assets/custom-blocks/' . $safe_slug . '.css';
+			$ed_css_rel          = 'assets/custom-blocks/' . $safe_slug . '-editor.css';
+			$js_rel              = 'assets/custom-blocks/' . $safe_slug . '.js';
 
-			if ( file_exists( BLOCKCRAFT_DIR . $css_rel ) ) {
+			$up_css    = $has_uploads ? trailingslashit( $uploads['basedir'] ) . 'blockcraft-pro/custom-blocks/' . $safe_slug . '.css' : '';
+			$up_ed_css = $has_uploads ? trailingslashit( $uploads['basedir'] ) . 'blockcraft-pro/custom-blocks/' . $safe_slug . '-editor.css' : '';
+			$up_js     = $has_uploads ? trailingslashit( $uploads['basedir'] ) . 'blockcraft-pro/custom-blocks/' . $safe_slug . '.js' : '';
+
+			$inline_fe_css = trim( (string) ( $def['scopedFrontendCss'] ?? '' ) );
+			$inline_ed_css = trim( (string) ( $def['scopedEditorCss'] ?? '' ) );
+			$inline_fe_js  = trim( (string) ( $def['scopedFrontendJs'] ?? '' ) );
+
+			if ( '' !== $up_css && file_exists( $up_css ) ) {
+				$style_handle = 'blockcraft-cb-' . $slug;
+				wp_register_style(
+					$style_handle,
+					trailingslashit( $uploads['baseurl'] ) . 'blockcraft-pro/custom-blocks/' . $safe_slug . '.css',
+					array(),
+					(string) ( @filemtime( $up_css ) ?: BLOCKCRAFT_VERSION )
+				);
+			} elseif ( file_exists( BLOCKCRAFT_DIR . $css_rel ) ) {
 				$style_handle = 'blockcraft-cb-' . $slug;
 				wp_register_style( $style_handle, BLOCKCRAFT_URL . $css_rel, array(), BLOCKCRAFT_VERSION );
+			} elseif ( '' !== $inline_fe_css ) {
+				$style_handle = 'blockcraft-cb-' . $slug;
+				wp_register_style( $style_handle, false, array(), BLOCKCRAFT_VERSION );
+				wp_add_inline_style( $style_handle, $inline_fe_css );
 			}
-			if ( file_exists( BLOCKCRAFT_DIR . $js_rel ) ) {
+
+			if ( '' !== $up_ed_css && file_exists( $up_ed_css ) ) {
+				$editor_style_handle = 'blockcraft-cb-ed-' . $slug;
+				wp_register_style(
+					$editor_style_handle,
+					trailingslashit( $uploads['baseurl'] ) . 'blockcraft-pro/custom-blocks/' . $safe_slug . '-editor.css',
+					array(),
+					(string) ( @filemtime( $up_ed_css ) ?: BLOCKCRAFT_VERSION )
+				);
+			} elseif ( file_exists( BLOCKCRAFT_DIR . $ed_css_rel ) ) {
+				$editor_style_handle = 'blockcraft-cb-ed-' . $slug;
+				wp_register_style( $editor_style_handle, BLOCKCRAFT_URL . $ed_css_rel, array(), BLOCKCRAFT_VERSION );
+			} elseif ( '' !== $inline_ed_css ) {
+				$editor_style_handle = 'blockcraft-cb-ed-' . $slug;
+				wp_register_style( $editor_style_handle, false, array(), BLOCKCRAFT_VERSION );
+				wp_add_inline_style( $editor_style_handle, $inline_ed_css );
+			}
+
+			if ( '' !== $up_js && file_exists( $up_js ) ) {
+				$script_handle = 'blockcraft-cb-js-' . $slug;
+				wp_register_script(
+					$script_handle,
+					trailingslashit( $uploads['baseurl'] ) . 'blockcraft-pro/custom-blocks/' . $safe_slug . '.js',
+					array(),
+					(string) ( @filemtime( $up_js ) ?: BLOCKCRAFT_VERSION ),
+					array( 'strategy' => 'defer', 'in_footer' => true )
+				);
+			} elseif ( file_exists( BLOCKCRAFT_DIR . $js_rel ) ) {
 				$script_handle = 'blockcraft-cb-js-' . $slug;
 				wp_register_script(
 					$script_handle,
@@ -1183,6 +1409,10 @@ final class CustomBlockBuilder {
 					BLOCKCRAFT_VERSION,
 					array( 'strategy' => 'defer', 'in_footer' => true )
 				);
+			} elseif ( '' !== $inline_fe_js ) {
+				$script_handle = 'blockcraft-cb-js-' . $slug;
+				wp_register_script( $script_handle, false, array(), BLOCKCRAFT_VERSION, true );
+				wp_add_inline_script( $script_handle, $inline_fe_js );
 			}
 
 			$attributes = array(
@@ -1195,18 +1425,28 @@ final class CustomBlockBuilder {
 				if ( '' === $key || in_array( $type, array( 'panel', 'divider', 'message' ), true ) ) {
 					continue;
 				}
-				$schema_type = match ( $type ) {
-					'number', 'range'                    => 'number',
-					'toggle', 'checkbox'                 => 'boolean',
-					'repeater', 'gallery', 'token'       => 'array',
-					default                              => 'string',
-				};
-				$default_val = match ( $schema_type ) {
-					'number'  => (float) ( $ctrl['defaultValue'] ?? 0 ),
-					'boolean' => filter_var( $ctrl['defaultValue'] ?? false, FILTER_VALIDATE_BOOLEAN ),
-					'array'   => array(),
-					default   => (string) ( $ctrl['defaultValue'] ?? '' ),
-				};
+				switch ( $type ) {
+					case 'number':
+					case 'range':
+						$schema_type = 'number';
+						$default_val = (float) ( $ctrl['defaultValue'] ?? 0 );
+						break;
+					case 'toggle':
+					case 'checkbox':
+						$schema_type = 'boolean';
+						$default_val = filter_var( $ctrl['defaultValue'] ?? false, FILTER_VALIDATE_BOOLEAN );
+						break;
+					case 'repeater':
+					case 'gallery':
+					case 'token':
+						$schema_type = 'array';
+						$default_val = array();
+						break;
+					default:
+						$schema_type = 'string';
+						$default_val = (string) ( $ctrl['defaultValue'] ?? '' );
+						break;
+				}
 				$attributes[ $key ] = array( 'type' => $schema_type, 'default' => $default_val );
 			}
 
@@ -1222,16 +1462,20 @@ final class CustomBlockBuilder {
 					'anchor'          => ! empty( $def['supportsAnchor'] ),
 					'customClassName' => ! empty( $def['supportsCustomClassName'] ),
 				),
-				'render_callback' => function ( array $attrs, string $content, \\WP_Block $block ) use ( $def, $style_handle, $script_handle ): string {
+				'render_callback' => function ( $attrs, $content = '', $block = null ) use ( $def, $style_handle, $script_handle ): string {
 					if ( $style_handle ) {
 						wp_enqueue_style( $style_handle );
 					}
 					if ( $script_handle ) {
 						wp_enqueue_script( $script_handle );
 					}
-					return $this->render_custom_block( $def, $attrs, $content, $block );
+					return $this->render_custom_block( $def, is_array( $attrs ) ? $attrs : array(), (string) $content, $block );
 				},
 			);
+
+			if ( $editor_style_handle ) {
+				$args['editor_style'] = $editor_style_handle;
+			}
 
 			if ( ! empty( $def['allowedParentBlocks'] ) && is_array( $def['allowedParentBlocks'] ) ) {
 				$args['parent'] = array_map( 'sanitize_text_field', $def['allowedParentBlocks'] );
@@ -1256,7 +1500,7 @@ final class CustomBlockBuilder {
 		}
 	}
 
-	private function render_custom_block( array $def, array $attributes, string $content, \\WP_Block $block ): string {
+	private function render_custom_block( array $def, array $attributes, string $content, $block = null ): string {
 		$output_method = (string) ( $def['outputMethod'] ?? 'handlebars' );
 		$slug          = sanitize_title( (string) ( $def['slug'] ?? '' ) );
 
@@ -1295,8 +1539,6 @@ final class CustomBlockBuilder {
 
 export function generateFieldGroupsPhp(config: StudioConfig): string {
   return `<?php
-declare(strict_types=1);
-
 namespace ${config.phpNamespace};
 
 defined( 'ABSPATH' ) || exit;
@@ -1330,11 +1572,14 @@ final class FieldGroups {
 					if ( '' === $key ) {
 						continue;
 					}
-					$meta_type = match ( (string) ( $field['type'] ?? 'string' ) ) {
-						'number'  => 'number',
-						'boolean' => 'boolean',
-						default   => 'string',
-					};
+					$raw_type = (string) ( $field['type'] ?? 'string' );
+					if ( 'number' === $raw_type ) {
+						$meta_type = 'number';
+					} elseif ( 'boolean' === $raw_type ) {
+						$meta_type = 'boolean';
+					} else {
+						$meta_type = 'string';
+					}
 					register_post_meta(
 						sanitize_key( (string) $post_type ),
 						$key,
@@ -1343,8 +1588,12 @@ final class FieldGroups {
 							'single'            => true,
 							'show_in_rest'      => $show_in_rest,
 							'default'           => $field['defaultValue'] ?? '',
-							'sanitize_callback' => static fn( $val ) => is_scalar( $val ) ? sanitize_text_field( (string) $val ) : '',
-							'auth_callback'     => static fn(): bool => current_user_can( 'edit_posts' ),
+							'sanitize_callback' => static function ( $val ) {
+								return is_scalar( $val ) ? sanitize_text_field( (string) $val ) : '';
+							},
+							'auth_callback'     => static function (): bool {
+								return current_user_can( 'edit_posts' );
+							},
 						)
 					);
 				}
@@ -1362,7 +1611,7 @@ final class FieldGroups {
 				add_meta_box(
 					'bc_fg_' . $slug,
 					$title,
-					function ( \\WP_Post $post ) use ( $group, $slug ): void {
+					function ( $post ) use ( $group, $slug ): void {
 						wp_nonce_field( 'bc_save_fg_' . $slug, 'bc_fg_nonce_' . $slug );
 						echo '<div class="bc-meta-group" data-group="' . esc_attr( $slug ) . '" style="display:grid;gap:12px;">';
 						foreach ( (array) ( $group['fields'] ?? array() ) as $field ) {
@@ -1383,8 +1632,9 @@ final class FieldGroups {
 		}
 	}
 
-	public function save_meta_boxes( int $post_id ): void {
-		if ( ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) || ! current_user_can( 'edit_post', $post_id ) ) {
+	public function save_meta_boxes( $post_id ): void {
+		$post_id = (int) $post_id;
+		if ( $post_id <= 0 || ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) || ! current_user_can( 'edit_post', $post_id ) ) {
 			return;
 		}
 		if ( empty( $_POST['bc_meta'] ) || ! is_array( $_POST['bc_meta'] ) ) {
@@ -1403,108 +1653,6 @@ final class FieldGroups {
 				}
 			}
 		}
-	}
-}
-`;
-}
-
-export function generateAdminPagePhp(config: StudioConfig): string {
-  return `<?php
-declare(strict_types=1);
-
-namespace ${config.phpNamespace};
-
-defined( 'ABSPATH' ) || exit;
-
-final class AdminPage {
-	private array $settings;
-
-	public function __construct( array $settings ) {
-		$this->settings = $settings;
-	}
-
-	public function register(): void {
-		add_action( 'admin_menu', array( $this, 'register_menu' ) );
-		add_action( 'admin_post_blockcraft_import_json', array( $this, 'handle_import_json' ) );
-	}
-
-	public function register_menu(): void {
-		add_menu_page(
-			'${config.pluginName}',
-			'${config.pluginName}',
-			'manage_options',
-			'${config.pluginSlug}-studio',
-			array( $this, 'render_page' ),
-			'dashicons-layout',
-			58
-		);
-	}
-
-	public function handle_import_json(): void {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'Insufficient permissions.', '${config.pluginSlug}' ) );
-		}
-		check_admin_referer( 'blockcraft_import_json_nonce' );
-
-		$raw     = isset( $_POST['blockcraft_json'] ) ? wp_unslash( (string) $_POST['blockcraft_json'] ) : '';
-		$decoded = json_decode( $raw, true );
-
-		if ( is_array( $decoded ) && isset( $decoded['coreBlocks'] ) ) {
-			update_option( BLOCKCRAFT_OPTION_KEY, $decoded );
-			wp_safe_redirect( add_query_arg( 'bc_status', 'imported', admin_url( 'admin.php?page=${config.pluginSlug}-studio' ) ) );
-			exit;
-		}
-		wp_safe_redirect( add_query_arg( 'bc_status', 'invalid', admin_url( 'admin.php?page=${config.pluginSlug}-studio' ) ) );
-		exit;
-	}
-
-	public function render_page(): void {
-		$active_blocks = count( array_filter( (array) ( $this->settings['coreBlocks'] ?? array() ), static fn( $b ): bool => ! empty( $b['enabled'] ) ) );
-		$styles_count  = count( (array) ( $this->settings['globalStyles'] ?? array() ) );
-		$custom_count  = count( (array) ( $this->settings['customBlocks'] ?? array() ) );
-		$snippet_count = count( (array) ( $this->settings['snippets'] ?? array() ) );
-		$status        = isset( $_GET['bc_status'] ) ? sanitize_key( (string) $_GET['bc_status'] ) : '';
-		?>
-		<div class="wrap" style="max-width:1080px;">
-			<h1><?php echo esc_html( '${config.pluginName}' ); ?> <span style="font-size:13px;font-weight:400;color:#64748b;">v<?php echo esc_html( BLOCKCRAFT_VERSION ); ?> &middot; WordPress <?php echo esc_html( '${config.wpTestedUpTo}' ); ?> Ready</span></h1>
-			<p>Unified 4-in-1 suite: GenerateBlocks Pro (no contact forms), Block Manager, Lazy Blocks Pro, and FluentSnippets flat-file engine.</p>
-
-			<?php if ( 'imported' === $status ) : ?>
-				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'BlockCraft Pro Studio configuration imported successfully.', '${config.pluginSlug}' ); ?></p></div>
-			<?php elseif ( 'invalid' === $status ) : ?>
-				<div class="notice notice-error is-dismissible"><p><?php esc_html_e( 'Invalid JSON configuration. Export a valid backup from BlockCraft Pro Studio.', '${config.pluginSlug}' ); ?></p></div>
-			<?php endif; ?>
-
-			<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:20px 0;">
-				<div style="background:#fff;border:1px solid #e2e8f0;padding:16px;border-radius:8px;">
-					<div style="color:#64748b;font-size:12px;">Active Core &amp; Pro Blocks</div>
-					<div style="font-size:24px;font-weight:700;margin-top:4px;"><?php echo (int) $active_blocks; ?></div>
-				</div>
-				<div style="background:#fff;border:1px solid #e2e8f0;padding:16px;border-radius:8px;">
-					<div style="color:#64748b;font-size:12px;">Global Styles</div>
-					<div style="font-size:24px;font-weight:700;margin-top:4px;"><?php echo (int) $styles_count; ?></div>
-				</div>
-				<div style="background:#fff;border:1px solid #e2e8f0;padding:16px;border-radius:8px;">
-					<div style="color:#64748b;font-size:12px;">Custom Blocks (Pro)</div>
-					<div style="font-size:24px;font-weight:700;margin-top:4px;"><?php echo (int) $custom_count; ?></div>
-				</div>
-				<div style="background:#fff;border:1px solid #e2e8f0;padding:16px;border-radius:8px;">
-					<div style="color:#64748b;font-size:12px;">Flat-File Code Snippets</div>
-					<div style="font-size:24px;font-weight:700;margin-top:4px;"><?php echo (int) $snippet_count; ?></div>
-				</div>
-			</div>
-
-			<div style="background:#fff;border:1px solid #e2e8f0;padding:24px;border-radius:8px;">
-				<h2 style="margin-top:0;">Sync Configuration from BlockCraft Pro Studio (JSON)</h2>
-				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-					<input type="hidden" name="action" value="blockcraft_import_json" />
-					<?php wp_nonce_field( 'blockcraft_import_json_nonce' ); ?>
-					<textarea name="blockcraft_json" rows="12" style="width:100%;font-family:monospace;font-size:12px;"><?php echo esc_textarea( (string) wp_json_encode( $this->settings, JSON_PRETTY_PRINT ) ); ?></textarea>
-					<p><button type="submit" class="button button-primary">Save &amp; Sync Studio Configuration</button></p>
-				</form>
-			</div>
-		</div>
-		<?php
 	}
 }
 `;

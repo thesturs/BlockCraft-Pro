@@ -1,7 +1,8 @@
 import { DEFAULT_CONFIG, PLUGIN_VERSION, STUDIO_VERSION } from '../data/defaultConfig';
+import { SAMPLE_KIT_CONFIG } from '../data/sampleKitConfig';
 import { StudioConfig } from '../types/plugin';
 
-const STORAGE_KEY = 'blockcraft_pro_studio_config_v2';
+const STORAGE_KEY = 'blockcraft_pro_studio_config_v3';
 
 export function loadStudioConfig(): StudioConfig {
   try {
@@ -52,6 +53,29 @@ export function resetStudioConfig(): StudioConfig {
   const fresh = structuredClone(DEFAULT_CONFIG);
   saveStudioConfig(fresh);
   return fresh;
+}
+
+export function loadSampleKitConfig(): StudioConfig {
+  const sample = structuredClone(SAMPLE_KIT_CONFIG);
+  sample.studioVersion = STUDIO_VERSION;
+  sample.pluginVersion = PLUGIN_VERSION;
+  saveStudioConfig(sample);
+  return sample;
+}
+
+export function countUserRecords(config: StudioConfig): number {
+  return (
+    config.designTokens.length +
+    config.globalStyles.length +
+    config.conditions.length +
+    config.overlays.length +
+    config.patterns.length +
+    config.assets.length +
+    config.customBlocks.length +
+    config.fieldGroups.length +
+    config.snippets.length +
+    config.animations.presets.length
+  );
 }
 
 export function validateImportedConfig(rawJson: string): {

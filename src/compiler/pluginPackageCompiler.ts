@@ -2,7 +2,6 @@ import JSZip from 'jszip';
 import { StudioConfig } from '../types/plugin';
 import {
   compileGlobalStylesCss,
-  generateAdminPagePhp,
   generateBlockManagerPhp,
   generateCategoryRegistryPhp,
   generateConditionsPhp,
@@ -16,6 +15,11 @@ import {
   generateOverlaysPhp,
   generatePluginOrchestratorPhp,
 } from './pluginPhpTemplates';
+import {
+  generateAdminCss,
+  generateAdminJs,
+  generateAdminPagePhp,
+} from './pluginAdminTemplates';
 import {
   generateFlatSnippetFile,
   generateSnippetIndexPhp,
@@ -120,19 +124,38 @@ function generateFrontendJs(config: StudioConfig): string {
 
   function initOverlays() {
     Array.from(document.querySelectorAll('[data-bc-overlay-panel]')).forEach(function (backdrop) {
+      var slug = backdrop.getAttribute('data-bc-overlay-panel') || 'overlay';
       var trigger = backdrop.getAttribute('data-trigger');
       var triggerValue = backdrop.getAttribute('data-trigger-value') || '';
       var closeOnBackdrop = backdrop.getAttribute('data-close-backdrop') === 'true';
       var closeBtn = backdrop.querySelector('.bc-overlay-close');
+      var isAutoTrigger = trigger === 'delay' || trigger === 'scroll' || trigger === 'exit_intent';
+      var storageKey = 'bc_overlay_dismissed_' + slug;
       var lastFocused = null;
 
+      function wasDismissed() {
+        try {
+          return window.sessionStorage.getItem(storageKey) === '1';
+        } catch (_e) {
+          return false;
+        }
+      }
+      function markDismissed() {
+        if (!isAutoTrigger) return;
+        try {
+          window.sessionStorage.setItem(storageKey, '1');
+        } catch (_e) {}
+      }
+
       function openOverlay() {
+        if (isAutoTrigger && wasDismissed()) return;
         lastFocused = document.activeElement;
         backdrop.setAttribute('data-open', 'true');
         if (closeBtn) closeBtn.focus();
       }
       function closeOverlay() {
         backdrop.setAttribute('data-open', 'false');
+        markDismissed();
         if (lastFocused && typeof lastFocused.focus === 'function') lastFocused.focus();
       }
 
@@ -153,19 +176,21 @@ function generateFrontendJs(config: StudioConfig): string {
           el.addEventListener('mouseenter', openOverlay);
         });
       } else if (trigger === 'delay') {
-        window.setTimeout(openOverlay, Math.max(1000, parseInt(triggerValue, 10) || 10000));
+        if (!wasDismissed()) {
+          window.setTimeout(openOverlay, Math.max(1000, parseInt(triggerValue, 10) || 10000));
+        }
       } else if (trigger === 'scroll') {
         var pct = Math.min(95, Math.max(10, parseInt(triggerValue, 10) || 50));
         var fired = false;
         window.addEventListener('scroll', function () {
-          if (fired) return;
+          if (fired || wasDismissed()) return;
           var scrolled = (window.scrollY / Math.max(1, document.body.scrollHeight - window.innerHeight)) * 100;
           if (scrolled >= pct) { fired = true; openOverlay(); }
         }, { passive: true });
       } else if (trigger === 'exit_intent') {
         var exitFired = false;
         document.addEventListener('mouseleave', function (e) {
-          if (!exitFired && e.clientY <= 0) { exitFired = true; openOverlay(); }
+          if (!exitFired && !wasDismissed() && e.clientY <= 0) { exitFired = true; openOverlay(); }
         });
       }
     });
@@ -520,7 +545,7 @@ Stable tag: ${config.pluginVersion}
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Unified 4-in-1 WordPress ${config.wpTestedUpTo} suite combining GenerateBlocks Pro (without contact forms), Block Manager, Lazy Blocks Pro, and FluentSnippets with zero feature duplication.
+Unified 5-in-1 WordPress ${config.wpTestedUpTo} suite combining GenerateBlocks Pro (without contact forms), Block Manager, Lazy Blocks Pro, FluentSnippets, and Lightweight Block Animations with zero feature duplication.
 
 == Description ==
 
@@ -549,6 +574,27 @@ ${enabledBlocks}
 == Changelog ==
 
 = ${config.pluginVersion} =
+* Removed all pre-seeded sample records across every module (Design Tokens, Global Styles, Display Conditions, Overlays, Patterns, SVG Assets, Custom Blocks, Post Meta Field Groups, Code Snippets, and Animation Presets) so fresh installations start completely clean.
+* Preserved all 10 built-in Core & Pro Gutenberg blocks enabled by default and left all WordPress core blocks, embed variations, and core patterns untouched in Block Manager.
+* Added clean zero-item empty states across the WordPress Admin dashboard and automatic cleanup of orphaned custom-block assets on save/reset.
+
+= 1.2.2 =
+* Disabled the starter Release Notes demo modal by default so it does not auto-appear on fresh installations.
+* Added sessionStorage dismissal persistence for automatic overlays (delay, scroll, exit-intent) so dismissed popups do not repeatedly reopen during the same browsing session.
+
+= 1.2.1 =
+* Fixed a PCRE regex delimiter conflict in GlobalStyles::sanitize_css_selector() that triggered a PHP preg_replace() Unknown modifier warning when compiling CSS.
+
+= 1.2.0 =
+* Added complete native WordPress Admin dashboard exposing 100% of BlockCraft Pro options directly inside WordPress with left-sidebar submenu shortcuts.
+* Added instant REST API saving without page reloads, automatic server-side compilation of Global Styles CSS and Custom Block scoped CSS/JS, and live flat-file Code Snippets syncing.
+* Added one-click JSON backup download/import, fatal-error quarantine recovery controls, and one-click Reset to Bundled Defaults.
+
+= 1.1.1 =
+* Fixed PHP regex quote/backslash escaping in DynamicTags and HandlebarsEngine that caused a fatal parse error on activation.
+* Hardened WordPress shortcode and filter callbacks against strict-type mismatches and added mbstring fallback for broader host compatibility.
+
+= 1.1.0 =
 * Added universal lightweight Block Animations engine (15 GPU-composited entrance effects, IntersectionObserver viewport trigger, delay/duration presets, inline Count-Up & Typing effects, prefers-reduced-motion guard, and zero-overhead conditional loading).
 
 = 1.0.0 =
@@ -661,10 +707,12 @@ export function compilePluginFiles(config: StudioConfig): GeneratedPluginFile[] 
       push(`blocks/${shortSlug}/block.json`, 'Blocks (API v3)', 'json', JSON.stringify(blockJson, null, 2));
     });
 
-  // Frontend & Editor Assets + Block Animations + Scoped Custom Block Assets (Lazy Blocks Pro)
+  // Frontend, Editor & WordPress Admin Assets + Block Animations + Scoped Custom Block Assets
   push('assets/css/blockcraft-frontend.css', 'Frontend & Editor Assets', 'css', compileGlobalStylesCss(config));
   push('assets/js/blockcraft-frontend.js', 'Frontend & Editor Assets', 'js', generateFrontendJs(config));
   push('assets/js/blockcraft-editor.js', 'Frontend & Editor Assets', 'js', generateEditorJs(config));
+  push('assets/css/blockcraft-admin.css', 'Frontend & Editor Assets', 'css', generateAdminCss(config));
+  push('assets/js/blockcraft-admin.js', 'Frontend & Editor Assets', 'js', generateAdminJs(config));
   if (config.animations.enabled) {
     push('assets/css/blockcraft-animations.css', 'Frontend & Editor Assets', 'css', generateAnimationsCss(config));
     push('assets/js/blockcraft-animations.js', 'Frontend & Editor Assets', 'js', generateAnimationsJs(config));

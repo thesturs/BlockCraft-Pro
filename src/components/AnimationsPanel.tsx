@@ -159,7 +159,6 @@ export const AnimationsPanel: React.FC<AnimationsPanelProps> = ({
   };
 
   const deletePreset = (id: string) => {
-    if (anim.presets.length <= 1) return;
     updateAnim({ presets: anim.presets.filter((p) => p.id !== id) });
     onToast('Removed animation preset.');
   };
@@ -631,106 +630,121 @@ export const AnimationsPanel: React.FC<AnimationsPanelProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {anim.presets.map((preset) => (
-                <tr key={preset.id} className="hover:bg-slate-50/70">
-                  <td className="px-4 py-2.5">
-                    <input
-                      type="text"
-                      aria-label="Preset name"
-                      value={preset.name}
-                      onChange={(e) => updatePreset(preset.id, { name: e.target.value })}
-                      className="w-full min-w-[140px] rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900"
-                    />
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <select
-                      aria-label="Preset effect"
-                      value={preset.effect}
-                      onChange={(e) =>
-                        updatePreset(preset.id, { effect: e.target.value as AnimationEffect })
-                      }
-                      className="rounded border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900"
+              {anim.presets.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-8 text-center">
+                    <p className="text-xs text-slate-500">
+                      No animation quick presets configured yet. All 15 entrance effects remain available in Gutenberg directly.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={addPreset}
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
                     >
-                      {ANIMATION_EFFECTS.map((ef) => (
-                        <option key={ef.value} value={ef.value}>
-                          {ef.label}
-                        </option>
-                      ))}
-                    </select>
+                      <Plus className="h-3.5 w-3.5" /> Add First Preset
+                    </button>
                   </td>
-                  <td className="px-3 py-2.5">
-                    <input
-                      type="number"
-                      aria-label="Preset duration"
-                      min={100}
-                      max={3000}
-                      step={50}
-                      value={preset.durationMs}
-                      onChange={(e) =>
-                        updatePreset(preset.id, {
-                          durationMs: Math.max(100, Number(e.target.value) || 600),
-                        })
-                      }
-                      className="w-20 rounded border border-slate-200 bg-white px-2 py-1.5 font-mono text-xs text-slate-900 tabular-nums"
-                    />
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <input
-                      type="number"
-                      aria-label="Preset delay"
-                      min={0}
-                      max={3000}
-                      step={50}
-                      value={preset.delayMs}
-                      onChange={(e) =>
-                        updatePreset(preset.id, {
-                          delayMs: Math.max(0, Number(e.target.value) || 0),
-                        })
-                      }
-                      className="w-20 rounded border border-slate-200 bg-white px-2 py-1.5 font-mono text-xs text-slate-900 tabular-nums"
-                    />
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <select
-                      aria-label="Preset easing"
-                      value={preset.easing}
-                      onChange={(e) =>
-                        updatePreset(preset.id, { easing: e.target.value as AnimationEasing })
-                      }
-                      className="rounded border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900"
-                    >
-                      {ANIMATION_EASINGS.map((es) => (
-                        <option key={es.value} value={es.value}>
-                          {es.label}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <select
-                      aria-label="Preset trigger"
-                      value={preset.trigger}
-                      onChange={(e) =>
-                        updatePreset(preset.id, {
-                          trigger: e.target.value as 'viewport' | 'hover',
-                        })
-                      }
-                      className="rounded border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900"
-                    >
-                      <option value="viewport">Viewport</option>
-                      <option value="hover">Hover</option>
-                    </select>
-                  </td>
-                  <td className="px-4 py-2.5 text-right">
-                    <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => loadPresetOnStage(preset)}
-                        className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                </tr>
+              ) : (
+                anim.presets.map((preset) => (
+                  <tr key={preset.id} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-2.5">
+                      <input
+                        type="text"
+                        aria-label="Preset name"
+                        value={preset.name}
+                        onChange={(e) => updatePreset(preset.id, { name: e.target.value })}
+                        className="w-full min-w-[140px] rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900"
+                      />
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <select
+                        aria-label="Preset effect"
+                        value={preset.effect}
+                        onChange={(e) =>
+                          updatePreset(preset.id, { effect: e.target.value as AnimationEffect })
+                        }
+                        className="rounded border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900"
                       >
-                        <Play className="h-3 w-3 text-blue-600" /> Preview
-                      </button>
-                      {anim.presets.length > 1 && (
+                        {ANIMATION_EFFECTS.map((ef) => (
+                          <option key={ef.value} value={ef.value}>
+                            {ef.label}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <input
+                        type="number"
+                        aria-label="Preset duration"
+                        min={100}
+                        max={3000}
+                        step={50}
+                        value={preset.durationMs}
+                        onChange={(e) =>
+                          updatePreset(preset.id, {
+                            durationMs: Math.max(100, Number(e.target.value) || 600),
+                          })
+                        }
+                        className="w-20 rounded border border-slate-200 bg-white px-2 py-1.5 font-mono text-xs text-slate-900 tabular-nums"
+                      />
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <input
+                        type="number"
+                        aria-label="Preset delay"
+                        min={0}
+                        max={3000}
+                        step={50}
+                        value={preset.delayMs}
+                        onChange={(e) =>
+                          updatePreset(preset.id, {
+                            delayMs: Math.max(0, Number(e.target.value) || 0),
+                          })
+                        }
+                        className="w-20 rounded border border-slate-200 bg-white px-2 py-1.5 font-mono text-xs text-slate-900 tabular-nums"
+                      />
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <select
+                        aria-label="Preset easing"
+                        value={preset.easing}
+                        onChange={(e) =>
+                          updatePreset(preset.id, { easing: e.target.value as AnimationEasing })
+                        }
+                        className="rounded border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900"
+                      >
+                        {ANIMATION_EASINGS.map((es) => (
+                          <option key={es.value} value={es.value}>
+                            {es.label}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <select
+                        aria-label="Preset trigger"
+                        value={preset.trigger}
+                        onChange={(e) =>
+                          updatePreset(preset.id, {
+                            trigger: e.target.value as 'viewport' | 'hover',
+                          })
+                        }
+                        className="rounded border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900"
+                      >
+                        <option value="viewport">Viewport</option>
+                        <option value="hover">Hover</option>
+                      </select>
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => loadPresetOnStage(preset)}
+                          className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                        >
+                          <Play className="h-3 w-3 text-blue-600" /> Preview
+                        </button>
                         <button
                           type="button"
                           aria-label={`Delete preset ${preset.name}`}
@@ -739,11 +753,11 @@ export const AnimationsPanel: React.FC<AnimationsPanelProps> = ({
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

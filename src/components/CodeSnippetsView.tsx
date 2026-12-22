@@ -218,7 +218,9 @@ export const CodeSnippetsView: React.FC<CodeSnippetsViewProps> = ({
               <div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
                 {filteredSnippets.length === 0 ? (
                   <div className="p-6 text-center text-xs text-slate-500">
-                    No snippets match your current filter.
+                    {config.snippets.length === 0
+                      ? 'No code snippets created yet.'
+                      : 'No snippets match your current filter.'}
                   </div>
                 ) : (
                   filteredSnippets.map((snip) => (
@@ -269,7 +271,21 @@ export const CodeSnippetsView: React.FC<CodeSnippetsViewProps> = ({
             </div>
 
             {/* Active Snippet Editor */}
-            {selectedSnippet && (
+            {!selectedSnippet ? (
+              <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-10 text-center lg:col-span-8">
+                <p className="text-sm font-semibold text-slate-900">No code snippets configured yet</p>
+                <p className="mt-1 max-w-md text-xs text-slate-600">
+                  Add PHP, HTML, CSS, or JavaScript flat-file snippets that execute with zero frontend database queries and automatic fatal-error quarantine.
+                </p>
+                <button
+                  type="button"
+                  onClick={addSnippet}
+                  className="mt-4 inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Create First Snippet
+                </button>
+              </div>
+            ) : (
               <div className="space-y-4 lg:col-span-8">
                 <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
                   {selectedSnippet.status === 'quarantined' && (

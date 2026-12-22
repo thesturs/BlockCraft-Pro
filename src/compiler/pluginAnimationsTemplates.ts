@@ -2,8 +2,6 @@ import { StudioConfig } from '../types/plugin';
 
 export function generateAnimationsPhp(config: StudioConfig): string {
   return `<?php
-declare(strict_types=1);
-
 namespace ${config.phpNamespace};
 
 defined( 'ABSPATH' ) || exit;
@@ -50,7 +48,9 @@ final class Animations {
 		);
 	}
 
-	public function inject_block_animation( string $block_content, array $block ): string {
+	public function inject_block_animation( $block_content, $block = array() ): string {
+		$block_content = (string) $block_content;
+		$block         = is_array( $block ) ? $block : array();
 		if ( '' === trim( $block_content ) || is_admin() ) {
 			return $block_content;
 		}
@@ -69,7 +69,7 @@ final class Animations {
 		wp_enqueue_style( 'blockcraft-animations' );
 		wp_enqueue_script( 'blockcraft-animations' );
 
-		if ( '' === $effect || ! class_exists( '\\WP_HTML_Tag_Processor' ) ) {
+		if ( '' === $effect || ! class_exists( 'WP_HTML_Tag_Processor' ) ) {
 			return $block_content;
 		}
 

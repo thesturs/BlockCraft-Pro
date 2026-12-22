@@ -18,7 +18,12 @@ import {
   X,
 } from 'lucide-react';
 import { StudioConfig, StudioSection } from './types/plugin';
-import { loadStudioConfig, resetStudioConfig, saveStudioConfig } from './utils/storage';
+import {
+  loadSampleKitConfig,
+  loadStudioConfig,
+  resetStudioConfig,
+  saveStudioConfig,
+} from './utils/storage';
 import { buildPluginZipBlob } from './compiler/pluginPackageCompiler';
 import { OverviewView } from './components/OverviewView';
 import { BlocksDesignView } from './components/BlocksDesignView';
@@ -68,7 +73,13 @@ export default function App() {
   const handleResetDefaults = useCallback(() => {
     const fresh = resetStudioConfig();
     setConfig(fresh);
-    showToast('Workspace reset to BlockCraft Pro defaults.');
+    showToast('Workspace cleared to clean production baseline (0 sample items).');
+  }, [showToast]);
+
+  const handleLoadSampleKit = useCallback(() => {
+    const sample = loadSampleKitConfig();
+    setConfig(sample);
+    showToast('Loaded optional Studio Sample Kit for preview. Clear to Clean Slate before production export.');
   }, [showToast]);
 
   const handleExportZip = useCallback(async () => {
@@ -234,6 +245,8 @@ export default function App() {
               config={config}
               onNavigate={handleSelectNav}
               onExportZip={handleExportZip}
+              onLoadSampleKit={handleLoadSampleKit}
+              onResetDefaults={handleResetDefaults}
               isExporting={isExporting}
             />
           )}
@@ -269,6 +282,7 @@ export default function App() {
             <PackageInspectorView
               config={config}
               onImportConfig={handleConfigChange}
+              onLoadSampleKit={handleLoadSampleKit}
               onResetDefaults={handleResetDefaults}
               onExportZip={handleExportZip}
               isExporting={isExporting}

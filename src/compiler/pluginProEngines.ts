@@ -7,8 +7,6 @@ import { CodeSnippet, StudioConfig } from '../types/plugin';
 export function generateSnippetManagerPhp(config: StudioConfig): string {
   const token = config.snippetSettings.safeModeToken.replace(/[^a-zA-Z0-9_-]/g, '') || 'bc-safe-mode';
   return `<?php
-declare(strict_types=1);
-
 namespace ${config.phpNamespace};
 
 defined( 'ABSPATH' ) || exit;
@@ -123,18 +121,29 @@ final class SnippetManager {
 			}
 
 			$priority = max( 1, min( 999, (int) ( $meta['priority'] ?? 10 ) ) );
-			$hook     = match ( $location ) {
-				'wp_head'      => 'wp_head',
-				'wp_body_open' => 'wp_body_open',
-				'wp_footer'    => 'wp_footer',
-				'the_content'  => 'the_content',
-				default        => 'init',
-			};
+			switch ( $location ) {
+				case 'wp_head':
+					$hook = 'wp_head';
+					break;
+				case 'wp_body_open':
+					$hook = 'wp_body_open';
+					break;
+				case 'wp_footer':
+					$hook = 'wp_footer';
+					break;
+				case 'the_content':
+					$hook = 'the_content';
+					break;
+				default:
+					$hook = 'init';
+					break;
+			}
 
 			if ( 'the_content' === $hook ) {
 				add_filter(
 					'the_content',
-					function ( string $content ) use ( $slug, $meta ): string {
+					function ( $content ) use ( $slug, $meta ): string {
+						$content = (string) $content;
 						if ( ! $this->conditions->evaluate_by_id( (string) ( $meta['conditionId'] ?? '' ) ) ) {
 							return $content;
 						}
@@ -157,9 +166,10 @@ final class SnippetManager {
 		}
 	}
 
-	public function render_shortcode( array $atts = array() ): string {
-		$id  = sanitize_title( (string) ( $atts['id'] ?? '' ) );
-		$map = $this->load_index_map();
+	public function render_shortcode( $atts = array() ): string {
+		$atts = is_array( $atts ) ? $atts : array();
+		$id   = sanitize_title( (string) ( $atts['id'] ?? '' ) );
+		$map  = $this->load_index_map();
 		foreach ( $map as $slug => $meta ) {
 			if ( ( $meta['status'] ?? '' ) !== 'published' ) {
 				continue;
@@ -247,14 +257,151 @@ final class SnippetManager {
 		@file_put_contents( $this->storage_dir . '/index.php', $export );
 	}
 
+	public function get_quarantined_snippets(): array {
+		$map         = $this->load_index_map();
+		$quarantined = array();
+		foreach ( $map as $slug => $meta ) {
+			if ( is_array( $meta ) && ( $meta['status'] ?? '' ) === 'quarantined' ) {
+				$quarantined[] = array(
+					'slug'      => (string) $slug,
+					'title'     => (string) ( $meta['title'] ?? $slug ),
+					'lastError' => (string) ( $meta['lastError'] ?? '' ),
+				);
+			}
+		}
+		return $quarantined;
+	}
+
+	public function sync_from_settings( array $settings ): array {
+		if ( ! is_dir( $this->storage_dir ) ) {
+			wp_mkdir_p( $this->storage_dir );
+		}
+		$real_dir = realpath( $this->storage_dir );
+		if ( false === $real_dir || ! is_writable( $real_dir ) ) {
+			return array(
+				'written'    => 0,
+				'writable'   => false,
+				'storageDir' => $this->storage_dir,
+			);
+		}
+
+		$existing = $this->load_index_map();
+		$new_map  = array();
+		$written  = 0;
+
+		foreach ( (array) ( $settings['snippets'] ?? array() ) as $snip ) {
+			if ( ! is_array( $snip ) ) {
+				continue;
+			}
+			$safe_slug = sanitize_file_name( sanitize_title( (string) ( $snip['slug'] ?? '' ) ) );
+			if ( '' === $safe_slug || 'index' === $safe_slug ) {
+				continue;
+			}
+
+			$target = $real_dir . DIRECTORY_SEPARATOR . $safe_slug . '.php';
+			if ( ! str_starts_with( $target, $real_dir . DIRECTORY_SEPARATOR ) ) {
+				continue;
+			}
+
+			$title    = sanitize_text_field( (string) ( $snip['title'] ?? $safe_slug ) );
+			$type     = sanitize_key( (string) ( $snip['type'] ?? 'php' ) );
+			$status   = sanitize_key( (string) ( $snip['status'] ?? 'draft' ) );
+			$location = sanitize_key( (string) ( $snip['runLocation'] ?? 'everywhere' ) );
+			$priority = max( 1, min( 999, (int) ( $snip['priority'] ?? 10 ) ) );
+			$group    = sanitize_text_field( (string) ( $snip['group'] ?? 'General' ) );
+			$cond_id  = sanitize_text_field( (string) ( $snip['conditionId'] ?? '' ) );
+			$sc_name  = sanitize_title( (string) ( $snip['shortcodeName'] ?? '' ) );
+			$code     = (string) ( $snip['code'] ?? '' );
+
+			$header = "<?php\\n/**\\n * Snippet: " . str_replace( '*/', '* /', $title ) . "\\n */\\ndefined( 'ABSPATH' ) || exit;\\n";
+			if ( 'php' === $type ) {
+				$trimmed = trim( $code );
+				$content = str_starts_with( $trimmed, '<?php' ) ? $trimmed . "\\n" : $header . "\\n" . $trimmed . "\\n";
+			} else {
+				$content = $header . "?>\\n" . $code . "\\n";
+			}
+
+			if ( false !== @file_put_contents( $target, $content ) ) {
+				$written++;
+			}
+
+			$entry = array(
+				'title'         => $title,
+				'type'          => $type,
+				'status'        => $status,
+				'runLocation'   => $location,
+				'priority'      => $priority,
+				'group'         => $group,
+				'conditionId'   => $cond_id,
+				'shortcodeName' => $sc_name,
+			);
+			if ( 'quarantined' === $status ) {
+				$last_err = (string) ( $snip['lastError'] ?? ( $existing[ $safe_slug ]['lastError'] ?? '' ) );
+				if ( '' !== $last_err ) {
+					$entry['lastError'] = $last_err;
+				}
+			}
+			$new_map[ $safe_slug ] = $entry;
+		}
+
+		$this->write_index_map( $new_map );
+
+		foreach ( glob( $real_dir . DIRECTORY_SEPARATOR . '*.php' ) ?: array() as $existing_file ) {
+			$base = basename( $existing_file );
+			if ( 'index.php' === $base ) {
+				continue;
+			}
+			$slug_key = basename( $existing_file, '.php' );
+			if ( ! isset( $new_map[ $slug_key ] ) ) {
+				$real_existing = realpath( $existing_file );
+				if ( false !== $real_existing && str_starts_with( $real_existing, $real_dir . DIRECTORY_SEPARATOR ) ) {
+					@unlink( $real_existing );
+				}
+			}
+		}
+
+		return array(
+			'written'    => $written,
+			'writable'   => true,
+			'storageDir' => $real_dir,
+		);
+	}
+
+	public function unquarantine_snippet( string $target_slug = '' ): int {
+		$map      = $this->load_index_map();
+		$restored = 0;
+
+		foreach ( $map as $slug => &$meta ) {
+			if ( ! is_array( $meta ) || ( $meta['status'] ?? '' ) !== 'quarantined' ) {
+				continue;
+			}
+			if ( '' === $target_slug || $slug === $target_slug ) {
+				$meta['status']    = 'published';
+				$meta['lastError'] = '';
+				$restored++;
+			}
+		}
+		unset( $meta );
+
+		if ( $restored > 0 ) {
+			$this->write_index_map( $map );
+		}
+
+		return $restored;
+	}
+
 	public function register_rest_routes(): void {
 		register_rest_route(
 			'${config.pluginSlug}/v1',
 			'/snippets',
 			array(
 				'methods'             => 'GET',
-				'permission_callback' => static fn(): bool => current_user_can( 'manage_options' ),
-				'callback'            => fn(): \\WP_REST_Response => new \\WP_REST_Response( $this->load_index_map(), 200 ),
+				'permission_callback' => static function (): bool {
+					return current_user_can( 'manage_options' );
+				},
+				'callback'            => function (): \\WP_REST_Response {
+					return new \\WP_REST_Response( $this->load_index_map(), 200 );
+				},
 			)
 		);
 	}
@@ -271,8 +418,6 @@ export function generateStandaloneMuPluginPhp(config: StudioConfig): string {
  * Version:     ${config.pluginVersion}
  * Requires PHP: ${config.phpRequires}
  */
-
-declare(strict_types=1);
 
 defined( 'ABSPATH' ) || exit;
 
@@ -360,6 +505,8 @@ export function generateSnippetIndexPhp(snippets: CodeSnippet[]): string {
     })
     .join('\n');
 
+  const body = entries ? `return array(\n${entries}\n);` : `return array();`;
+
   return `<?php
 /**
  * BlockCraft Pro — Compiled Flat-File Snippet Registry Map (Zero DB Queries)
@@ -367,9 +514,7 @@ export function generateSnippetIndexPhp(snippets: CodeSnippet[]): string {
  */
 defined( 'ABSPATH' ) || exit;
 
-return array(
-${entries}
-);
+${body}
 `;
 }
 

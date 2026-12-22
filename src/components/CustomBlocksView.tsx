@@ -418,24 +418,28 @@ export const CustomBlocksView: React.FC<CustomBlocksViewProps> = ({
               </button>
             </div>
             <div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
-              {config.customBlocks.map((cb) => (
-                <div
-                  key={cb.id}
-                  className={`flex items-center justify-between gap-2 p-3 transition-colors ${
-                    selectedBlock?.id === cb.id ? 'bg-blue-50/70' : 'hover:bg-slate-50'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setSelectedBlockId(cb.id)}
-                    className="min-w-0 flex-1 text-left"
+              {config.customBlocks.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500">
+                  No custom blocks created yet.
+                </div>
+              ) : (
+                config.customBlocks.map((cb) => (
+                  <div
+                    key={cb.id}
+                    className={`flex items-center justify-between gap-2 p-3 transition-colors ${
+                      selectedBlock?.id === cb.id ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                    }`}
                   >
-                    <div className="truncate text-sm font-semibold text-slate-900">{cb.title}</div>
-                    <div className="truncate font-mono text-[11px] text-slate-500">
-                      {cb.namespace}/{cb.slug} · {cb.controls.length} fields
-                    </div>
-                  </button>
-                  {config.customBlocks.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBlockId(cb.id)}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <div className="truncate text-sm font-semibold text-slate-900">{cb.title}</div>
+                      <div className="truncate font-mono text-[11px] text-slate-500">
+                        {cb.namespace}/{cb.slug} · {cb.controls.length} fields
+                      </div>
+                    </button>
                     <button
                       type="button"
                       aria-label={`Delete ${cb.title}`}
@@ -444,14 +448,28 @@ export const CustomBlocksView: React.FC<CustomBlocksViewProps> = ({
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
-                  )}
-                </div>
-              ))}
+                  </div>
+                ))
+              )}
             </div>
           </div>
 
           {/* Active Block Editor */}
-          {selectedBlock && (
+          {!selectedBlock ? (
+            <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-10 text-center lg:col-span-9">
+              <p className="text-sm font-semibold text-slate-900">No custom blocks registered yet</p>
+              <p className="mt-1 max-w-md text-xs text-slate-600">
+                Build custom Gutenberg blocks with 30 field controls, conditional logic, scoped CSS/JS, and Handlebars or PHP theme templates.
+              </p>
+              <button
+                type="button"
+                onClick={createCustomBlock}
+                className="mt-4 inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+              >
+                <Plus className="h-3.5 w-3.5" /> Create First Custom Block
+              </button>
+            </div>
+          ) : (
             <div className="space-y-5 lg:col-span-9">
               {/* Sub-navigation */}
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
@@ -553,6 +571,7 @@ export const CustomBlocksView: React.FC<CustomBlocksViewProps> = ({
                         onChange={(e) => updateSelectedBlock((b) => ({ ...b, iconId: e.target.value }))}
                         className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900"
                       >
+                        <option value="">Default Block Icon</option>
                         {config.assets.map((asset) => (
                           <option key={asset.id} value={asset.id}>
                             {asset.name} ({asset.category})
@@ -1117,7 +1136,22 @@ export const CustomBlocksView: React.FC<CustomBlocksViewProps> = ({
           </div>
 
           <div className="space-y-4">
-            {config.fieldGroups.map((group) => (
+            {config.fieldGroups.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-8 text-center">
+                <p className="text-sm font-semibold text-slate-900">No post meta field groups defined</p>
+                <p className="mt-1 text-xs text-slate-600">
+                  Register custom WordPress post metadata exposed to the REST API and Dynamic Tags whenever your site needs structured fields.
+                </p>
+                <button
+                  type="button"
+                  onClick={addFieldGroup}
+                  className="mt-4 inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add First Field Group
+                </button>
+              </div>
+            ) : (
+              config.fieldGroups.map((group) => (
               <div key={group.id} className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-3">
@@ -1226,7 +1260,7 @@ export const CustomBlocksView: React.FC<CustomBlocksViewProps> = ({
                   + Add Meta Field
                 </button>
               </div>
-            ))}
+            )))}
           </div>
         </div>
       )}

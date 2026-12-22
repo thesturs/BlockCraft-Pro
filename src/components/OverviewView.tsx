@@ -8,16 +8,21 @@ import {
   Code2,
   Download,
   FileCode2,
+  FolderPlus,
   Layers,
+  RotateCcw,
   ShieldCheck,
   Sliders,
 } from 'lucide-react';
 import { StudioConfig, StudioSection } from '../types/plugin';
+import { countUserRecords } from '../utils/storage';
 
 interface OverviewViewProps {
   config: StudioConfig;
   onNavigate: (section: StudioSection) => void;
   onExportZip: () => void;
+  onLoadSampleKit: () => void;
+  onResetDefaults: () => void;
   isExporting: boolean;
 }
 
@@ -118,6 +123,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   config,
   onNavigate,
   onExportZip,
+  onLoadSampleKit,
+  onResetDefaults,
   isExporting,
 }) => {
   const [activeTab, setActiveTab] = useState(0);
@@ -128,6 +135,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const disabledManagedCount = config.blockManager.blocks.filter((b) => !b.enabled).length;
   const totalMetaFields = config.fieldGroups.reduce((acc, g) => acc + g.fields.length, 0);
   const publishedSnippets = config.snippets.filter((s) => s.status === 'published').length;
+  const userRecordCount = countUserRecords(config);
 
   const carouselSlides = [
     { title: 'GenerateBlocks Pro (No Forms)', detail: 'Element, Text, Media, Shape, Query/Looper, Tabs, Accordion, Carousel, Navigation, Global Styles & Overlays.' },
@@ -169,6 +177,43 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <Download className="h-4 w-4" />
             {isExporting ? 'Compiling ZIP…' : 'Download Plugin ZIP'}
           </button>
+        </div>
+      </section>
+
+      {/* Workspace Baseline Bar (Clean Production vs Optional Studio Sample Kit) */}
+      <section className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-slate-50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-0.5">
+          <div className="text-sm font-semibold text-slate-900">
+            {userRecordCount === 0
+              ? 'Clean Production Baseline · 0 sample items'
+              : `Active Studio Configuration · ${userRecordCount} configured item${userRecordCount === 1 ? '' : 's'}`}
+          </div>
+          <p className="text-xs text-slate-600">
+            {userRecordCount === 0
+              ? 'Your exported WordPress plugin ships completely clean with all 10 core blocks ready and all WordPress blocks untouched.'
+              : 'All currently configured styles, blocks, conditions, overlays, and snippets will be bundled into your exported plugin ZIP.'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {userRecordCount === 0 ? (
+            <button
+              type="button"
+              onClick={onLoadSampleKit}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 whitespace-nowrap"
+            >
+              <FolderPlus className="h-3.5 w-3.5 text-slate-500" />
+              Load Sample Kit (Studio Preview)
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onResetDefaults}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 whitespace-nowrap"
+            >
+              <RotateCcw className="h-3.5 w-3.5 text-slate-500" />
+              Clear to Clean Slate
+            </button>
+          )}
         </div>
       </section>
 
