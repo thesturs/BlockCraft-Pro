@@ -3,19 +3,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import {
   BookOpen,
   Check,
+  CloudUpload,
   Code2,
   Download,
   FileCode2,
   LayoutGrid,
   Layers,
   Menu,
+  Settings,
   ShieldCheck,
   Sliders,
   X,
+  Zap,
 } from 'lucide-react';
 import { StudioConfig, StudioSection } from './types/plugin';
 import {
@@ -24,14 +27,53 @@ import {
   resetStudioConfig,
   saveStudioConfig,
 } from './utils/storage';
-import { buildPluginZipBlob } from './compiler/pluginPackageCompiler';
 import { OverviewView } from './components/OverviewView';
-import { BlocksDesignView } from './components/BlocksDesignView';
-import { BlockManagerView } from './components/BlockManagerView';
-import { CustomBlocksView } from './components/CustomBlocksView';
-import { CodeSnippetsView } from './components/CodeSnippetsView';
-import { PackageInspectorView } from './components/PackageInspectorView';
-import { DocumentationDrawer } from './components/DocumentationDrawer';
+
+const BlocksDesignView = lazy(() =>
+  import('./components/BlocksDesignView').then((m) => ({ default: m.BlocksDesignView }))
+);
+const MegaMenuView = lazy(() =>
+  import('./components/MegaMenuView').then((m) => ({ default: m.MegaMenuView }))
+);
+const BlockManagerView = lazy(() =>
+  import('./components/BlockManagerView').then((m) => ({ default: m.BlockManagerView }))
+);
+const CustomBlocksView = lazy(() =>
+  import('./components/CustomBlocksView').then((m) => ({ default: m.CustomBlocksView }))
+);
+const CodeSnippetsView = lazy(() =>
+  import('./components/CodeSnippetsView').then((m) => ({ default: m.CodeSnippetsView }))
+);
+const PerformanceView = lazy(() =>
+  import('./components/PerformanceView').then((m) => ({ default: m.PerformanceView }))
+);
+const DriveReleasesView = lazy(() =>
+  import('./components/DriveReleasesView').then((m) => ({ default: m.DriveReleasesView }))
+);
+const SettingsModulesView = lazy(() =>
+  import('./components/SettingsModulesView').then((m) => ({ default: m.SettingsModulesView }))
+);
+const PackageInspectorView = lazy(() =>
+  import('./components/PackageInspectorView').then((m) => ({ default: m.PackageInspectorView }))
+);
+const DocumentationDrawer = lazy(() =>
+  import('./components/DocumentationDrawer').then((m) => ({ default: m.DocumentationDrawer }))
+);
+
+function WorkspaceFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex min-h-[260px] items-center justify-center rounded-xl border border-slate-200 bg-slate-50/60 p-8"
+    >
+      <div className="flex items-center gap-2.5 text-sm font-medium text-slate-600">
+        <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-blue-600" />
+        <span>Loading workspace…</span>
+      </div>
+    </div>
+  );
+}
 
 const NAV_ITEMS: Array<{
   id: StudioSection;
@@ -41,9 +83,13 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'overview', label: 'Overview', breadcrumb: 'Overview & Conflict Audit', icon: LayoutGrid },
   { id: 'blocks-design', label: 'Blocks & Styles', breadcrumb: 'Blocks, Global Styles & Overlays', icon: Layers },
+  { id: 'mega-menu', label: 'Mega Menu', breadcrumb: 'Responsive Mega Menu Builder', icon: Menu },
   { id: 'block-manager', label: 'Block Manager', breadcrumb: 'Block Manager Governance', icon: ShieldCheck },
   { id: 'custom-blocks', label: 'Custom Blocks Pro', breadcrumb: 'Custom Blocks & Meta Fields', icon: Sliders },
   { id: 'code-snippets', label: 'Code Snippets', breadcrumb: 'Flat-File Code Snippets', icon: Code2 },
+  { id: 'performance', label: 'Performance', breadcrumb: 'Frontend Speed & Performance', icon: Zap },
+  { id: 'drive-releases', label: 'Drive & Updates', breadcrumb: 'Google Drive Releases & Auto-Updater', icon: CloudUpload },
+  { id: 'settings', label: 'Settings & Modules', breadcrumb: 'Settings & Companion Modules', icon: Settings },
   { id: 'package-inspector', label: 'Package Inspector', breadcrumb: 'Package Inspector & Backup', icon: FileCode2 },
 ];
 
@@ -65,6 +111,15 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileMenuOpen]);
+
   const handleConfigChange = useCallback((next: StudioConfig) => {
     setConfig(next);
     saveStudioConfig(next);
@@ -85,6 +140,7 @@ export default function App() {
   const handleExportZip = useCallback(async () => {
     setIsExporting(true);
     try {
+      const { buildPluginZipBlob } = await import('./compiler/pluginPackageCompiler');
       const blob = await buildPluginZipBlob(config);
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -113,7 +169,7 @@ export default function App() {
   };
 
   const renderSidebarContent = () => (
-    <div className="flex h-full flex-col justify-between bg-slate-50">
+    <div className="flex min-h-full flex-col justify-between bg-slate-50">
       <div>
         <div className="flex h-15 items-center justify-between border-b border-slate-200 px-5">
           <button
@@ -127,7 +183,7 @@ export default function App() {
             type="button"
             aria-label="Close navigation menu"
             onClick={() => setMobileMenuOpen(false)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-md text-slate-500 hover:bg-slate-200/60 lg:hidden"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-md text-slate-500 hover:bg-slate-200/60 lg:hidden"
           >
             <X className="h-4 w-4" />
           </button>
@@ -142,7 +198,7 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => handleSelectNav(item.id)}
-                className={`flex min-h-[42px] w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors whitespace-nowrap ${
+                className={`flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors whitespace-nowrap ${
                   active
                     ? 'bg-white text-blue-700 shadow-2xs ring-1 ring-slate-200'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -156,14 +212,14 @@ export default function App() {
         </nav>
       </div>
 
-      <div className="space-y-3 border-t border-slate-200 p-4">
+      <div className="space-y-3 border-t border-slate-200 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <button
           type="button"
           onClick={() => {
             setDocsOpen(true);
             setMobileMenuOpen(false);
           }}
-          className="flex min-h-[40px] w-full items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap"
+          className="flex min-h-[44px] lg:min-h-[40px] w-full items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap"
         >
           <BookOpen className="h-4 w-4 text-slate-500" />
           <span>Documentation &amp; Guide</span>
@@ -178,9 +234,9 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-white text-slate-900 flex">
+    <div className="min-h-dvh bg-white text-slate-900 flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200 lg:block lg:sticky lg:top-0 lg:h-screen">
+      <aside className="hidden w-64 shrink-0 border-r border-slate-200 lg:block lg:sticky lg:top-0 lg:h-dvh lg:overflow-y-auto">
         {renderSidebarContent()}
       </aside>
 
@@ -192,7 +248,7 @@ export default function App() {
             if (e.target === e.currentTarget) setMobileMenuOpen(false);
           }}
         >
-          <aside className="h-full w-72 max-w-[85vw] border-r border-slate-200 bg-slate-50 shadow-xl">
+          <aside className="h-dvh w-72 max-w-[85vw] overflow-y-auto border-r border-slate-200 bg-slate-50 shadow-xl">
             {renderSidebarContent()}
           </aside>
         </div>
@@ -201,13 +257,13 @@ export default function App() {
       {/* Main Content Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Bar Contract: Breadcrumb Left — Primary Action Right (60px max) */}
-        <header className="sticky top-0 z-30 flex h-15 items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-xs sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="studio-topbar sticky top-0 z-30 flex h-15 items-center justify-between gap-2 sm:gap-4 border-b border-slate-200 bg-white/95 px-3 sm:px-6 lg:px-8 backdrop-blur-xs">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <button
               type="button"
               aria-label="Open navigation menu"
               onClick={() => setMobileMenuOpen(true)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 lg:hidden"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 lg:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -225,21 +281,34 @@ export default function App() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleSelectNav('drive-releases')}
+              className={`hidden md:inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                activeSection === 'drive-releases'
+                  ? 'border-blue-200 bg-blue-50 text-blue-700'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <CloudUpload className="h-3.5 w-3.5 shrink-0" />
+              <span>Publish to Drive</span>
+            </button>
             <button
               type="button"
               onClick={handleExportZip}
               disabled={isExporting}
-              className="inline-flex min-h-[38px] items-center gap-2 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-60 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[40px] sm:min-h-[38px] items-center gap-1.5 sm:gap-2 rounded-lg bg-blue-600 px-3 sm:px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-60 whitespace-nowrap shrink-0"
             >
-              <Download className="h-3.5 w-3.5" />
-              <span>{isExporting ? 'Compiling…' : 'Export Plugin ZIP'}</span>
+              <Download className="h-3.5 w-3.5 shrink-0" />
+              <span className="sm:hidden">{isExporting ? 'Compiling…' : 'Export ZIP'}</span>
+              <span className="hidden sm:inline">{isExporting ? 'Compiling…' : 'Export Plugin ZIP'}</span>
             </button>
           </div>
         </header>
 
         {/* Active Workspace Viewport */}
-        <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main className="mx-auto w-full max-w-[1440px] 2xl:max-w-[1600px] flex-1 px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8 pb-[max(2rem,env(safe-area-inset-bottom))]">
           {activeSection === 'overview' && (
             <OverviewView
               config={config}
@@ -250,64 +319,101 @@ export default function App() {
               isExporting={isExporting}
             />
           )}
-          {activeSection === 'blocks-design' && (
-            <BlocksDesignView
-              config={config}
-              onChange={handleConfigChange}
-              onToast={showToast}
-            />
-          )}
-          {activeSection === 'block-manager' && (
-            <BlockManagerView
-              config={config}
-              onChange={handleConfigChange}
-              onToast={showToast}
-            />
-          )}
-          {activeSection === 'custom-blocks' && (
-            <CustomBlocksView
-              config={config}
-              onChange={handleConfigChange}
-              onToast={showToast}
-            />
-          )}
-          {activeSection === 'code-snippets' && (
-            <CodeSnippetsView
-              config={config}
-              onChange={handleConfigChange}
-              onToast={showToast}
-            />
-          )}
-          {activeSection === 'package-inspector' && (
-            <PackageInspectorView
-              config={config}
-              onImportConfig={handleConfigChange}
-              onLoadSampleKit={handleLoadSampleKit}
-              onResetDefaults={handleResetDefaults}
-              onExportZip={handleExportZip}
-              isExporting={isExporting}
-              onToast={showToast}
-            />
+          {activeSection !== 'overview' && (
+            <Suspense fallback={<WorkspaceFallback />}>
+              {activeSection === 'blocks-design' && (
+                <BlocksDesignView
+                  config={config}
+                  onChange={handleConfigChange}
+                  onToast={showToast}
+                />
+              )}
+              {activeSection === 'mega-menu' && (
+                <MegaMenuView
+                  config={config}
+                  onChange={handleConfigChange}
+                  onToast={showToast}
+                />
+              )}
+              {activeSection === 'block-manager' && (
+                <BlockManagerView
+                  config={config}
+                  onChange={handleConfigChange}
+                  onToast={showToast}
+                />
+              )}
+              {activeSection === 'custom-blocks' && (
+                <CustomBlocksView
+                  config={config}
+                  onChange={handleConfigChange}
+                  onToast={showToast}
+                />
+              )}
+              {activeSection === 'code-snippets' && (
+                <CodeSnippetsView
+                  config={config}
+                  onChange={handleConfigChange}
+                  onToast={showToast}
+                />
+              )}
+              {activeSection === 'performance' && (
+                <PerformanceView
+                  config={config}
+                  onChange={handleConfigChange}
+                  onToast={showToast}
+                />
+              )}
+              {activeSection === 'drive-releases' && (
+                <DriveReleasesView
+                  config={config}
+                  onChange={handleConfigChange}
+                  onToast={showToast}
+                />
+              )}
+              {activeSection === 'settings' && (
+                <SettingsModulesView
+                  config={config}
+                  onChange={handleConfigChange}
+                  onToast={showToast}
+                />
+              )}
+              {activeSection === 'package-inspector' && (
+                <PackageInspectorView
+                  config={config}
+                  onImportConfig={handleConfigChange}
+                  onLoadSampleKit={handleLoadSampleKit}
+                  onResetDefaults={handleResetDefaults}
+                  onExportZip={handleExportZip}
+                  onOpenDriveReleases={() => handleSelectNav('drive-releases')}
+                  isExporting={isExporting}
+                  onToast={showToast}
+                />
+              )}
+            </Suspense>
           )}
         </main>
       </div>
 
       {/* Accessible Documentation & Developer Reference Drawer */}
-      <DocumentationDrawer
-        open={docsOpen}
-        onClose={() => setDocsOpen(false)}
-        config={config}
-      />
+      {docsOpen && (
+        <Suspense fallback={null}>
+          <DocumentationDrawer
+            open={docsOpen}
+            onClose={() => setDocsOpen(false)}
+            config={config}
+          />
+        </Suspense>
+      )}
 
       {/* Live Toast Feedback */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg"
+          className="fixed left-4 right-4 sm:left-auto sm:right-5 sm:max-w-md bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg"
         >
           <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-          <span>{toast}</span>
+          <span className="min-w-0 break-words">{toast}</span>
         </div>
       )}
     </div>

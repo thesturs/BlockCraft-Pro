@@ -185,14 +185,25 @@ final class SnippetManager {
 	}
 
 	private function resolve_snippet_file( string $slug ): ?string {
-		$safe  = sanitize_file_name( $slug );
-		$paths = array(
-			$this->storage_dir . '/' . $safe . '.php',
-			BLOCKCRAFT_DIR . 'snippet-storage/' . $safe . '.php',
+		$safe = sanitize_file_name( $slug );
+		if ( '' === $safe ) {
+			return null;
+		}
+		$bases = array(
+			$this->storage_dir,
+			BLOCKCRAFT_DIR . 'snippet-storage',
 		);
-		foreach ( $paths as $p ) {
-			$real = realpath( $p );
-			if ( false !== $real && is_readable( $real ) ) {
+		foreach ( $bases as $base ) {
+			$real_base = realpath( $base );
+			if ( false === $real_base ) {
+				continue;
+			}
+			$real = realpath( $base . '/' . $safe . '.php' );
+			if (
+				false !== $real &&
+				str_starts_with( $real, $real_base . DIRECTORY_SEPARATOR ) &&
+				is_readable( $real )
+			) {
 				return $real;
 			}
 		}
@@ -421,69 +432,92 @@ export function generateStandaloneMuPluginPhp(config: StudioConfig): string {
 
 defined( 'ABSPATH' ) || exit;
 
-// Skip if main BlockCraft Pro plugin is already loaded and running snippets.
-if ( defined( 'BLOCKCRAFT_VERSION' ) ) {
-	return;
-}
+// Defer check until plugins_loaded so we accurately detect whether the main BlockCraft Pro plugin loaded.
+add_action(
+	'plugins_loaded',
+	static function (): void {
+		if ( defined( 'BLOCKCRAFT_VERSION' ) ) {
+			return;
+		}
+		if ( defined( 'BLOCKCRAFT_SAFE_MODE' ) && BLOCKCRAFT_SAFE_MODE ) {
+			return;
+		}
+		if ( isset( $_GET['bc_safe_mode'] ) && hash_equals( '${token}', sanitize_text_field( wp_unslash( (string) $_GET['bc_safe_mode'] ) ) ) ) {
+			return;
+		}
 
-if ( defined( 'BLOCKCRAFT_SAFE_MODE' ) && BLOCKCRAFT_SAFE_MODE ) {
-	return;
-}
-
-if ( isset( $_GET['bc_safe_mode'] ) && hash_equals( '${token}', sanitize_text_field( wp_unslash( (string) $_GET['bc_safe_mode'] ) ) ) ) {
-	return;
-}
-
-(static function (): void {
-	$dir   = WP_CONTENT_DIR . '/blockcraft-snippets';
-	$index = $dir . '/index.php';
-	if ( ! file_exists( $index ) ) {
-		return;
-	}
-	$map = include $index;
-	if ( ! is_array( $map ) ) {
-		return;
-	}
-	foreach ( $map as $slug => $meta ) {
-		if ( ( $meta['status'] ?? 'draft' ) !== 'published' ) {
-			continue;
+		$dir      = WP_CONTENT_DIR . '/blockcraft-snippets';
+		$real_dir = realpath( $dir );
+		$index    = $dir . '/index.php';
+		if ( false === $real_dir || ! file_exists( $index ) ) {
+			return;
 		}
-		$file = realpath( $dir . '/' . sanitize_file_name( (string) $slug ) . '.php' );
-		if ( false === $file || ! is_readable( $file ) ) {
-			continue;
+		$map = include $index;
+		if ( ! is_array( $map ) ) {
+			return;
 		}
-		$loc  = (string) ( $meta['runLocation'] ?? 'everywhere' );
-		$prio = max( 1, min( 999, (int) ( $meta['priority'] ?? 10 ) ) );
-		if ( 'shortcode' === $loc ) {
-			continue;
+		foreach ( $map as $slug => $meta ) {
+			if ( ( $meta['status'] ?? 'draft' ) !== 'published' ) {
+				continue;
+			}
+			$safe_slug = sanitize_file_name( (string) $slug );
+			if ( '' === $safe_slug ) {
+				continue;
+			}
+			$file = realpath( $dir . '/' . $safe_slug . '.php' );
+			if (
+				false === $file ||
+				! str_starts_with( $file, $real_dir . DIRECTORY_SEPARATOR ) ||
+				! is_readable( $file )
+			) {
+				continue;
+			}
+			$loc  = (string) ( $meta['runLocation'] ?? 'everywhere' );
+			$prio = max( 1, min( 999, (int) ( $meta['priority'] ?? 10 ) ) );
+			if ( 'shortcode' === $loc ) {
+				continue;
+			}
+			if ( 'admin' === $loc && ! is_admin() ) {
+				continue;
+			}
+			if ( 'frontend' === $loc && is_admin() ) {
+				continue;
+			}
+			if ( 'the_content' === $loc ) {
+				add_filter(
+					'the_content',
+					static function ( $content ) use ( $file ): string {
+						ob_start();
+						include $file;
+						return (string) $content . (string) ob_get_clean();
+					},
+					$prio
+				);
+				continue;
+			}
+			$hook = in_array( $loc, array( 'wp_head', 'wp_body_open', 'wp_footer' ), true ) ? $loc : 'init';
+			add_action(
+				$hook,
+				static function () use ( $file, $meta, $slug ): void {
+					$type = (string) ( $meta['type'] ?? 'php' );
+					if ( 'css' === $type ) {
+						echo '<style id="bc-mu-' . esc_attr( (string) $slug ) . '">';
+						include $file;
+						echo '</style>';
+					} elseif ( 'js' === $type ) {
+						echo '<script id="bc-mu-' . esc_attr( (string) $slug ) . '">';
+						include $file;
+						echo '</script>';
+					} else {
+						include $file;
+					}
+				},
+				$prio
+			);
 		}
-		if ( 'admin' === $loc && ! is_admin() ) {
-			continue;
-		}
-		if ( 'frontend' === $loc && is_admin() ) {
-			continue;
-		}
-		$hook = in_array( $loc, array( 'wp_head', 'wp_body_open', 'wp_footer' ), true ) ? $loc : 'init';
-		add_action(
-			$hook,
-			static function () use ( $file, $meta, $slug ): void {
-				$type = (string) ( $meta['type'] ?? 'php' );
-				if ( 'css' === $type ) {
-					echo '<style id="bc-mu-' . esc_attr( (string) $slug ) . '">';
-					include $file;
-					echo '</style>';
-				} elseif ( 'js' === $type ) {
-					echo '<script id="bc-mu-' . esc_attr( (string) $slug ) . '">';
-					include $file;
-					echo '</script>';
-				} else {
-					include $file;
-				}
-			},
-			$prio
-		);
-	}
-})();
+	},
+	20
+);
 `;
 }
 
@@ -519,7 +553,12 @@ ${body}
 }
 
 export function generateFlatSnippetFile(snippet: CodeSnippet): string {
-  const header = `<?php\n/**\n * Snippet: ${snippet.title}\n * Type: ${snippet.type} | Location: ${snippet.runLocation} | Priority: ${snippet.priority}\n */\ndefined( 'ABSPATH' ) || exit;\n`;
+  const safeComment = (v: unknown) =>
+    String(v ?? '')
+      .replace(/\*\//g, '* /')
+      .replace(/[\r\n]+/g, ' ')
+      .trim();
+  const header = `<?php\n/**\n * Snippet: ${safeComment(snippet.title)}\n * Type: ${safeComment(snippet.type)} | Location: ${safeComment(snippet.runLocation)} | Priority: ${Number(snippet.priority) || 10}\n */\ndefined( 'ABSPATH' ) || exit;\n`;
   if (snippet.type === 'php') {
     const cleaned = snippet.code.trim();
     return cleaned.startsWith('<?php') ? cleaned : `${header}\n${cleaned}\n`;

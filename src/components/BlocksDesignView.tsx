@@ -13,6 +13,7 @@ import {
 import {
   ConditionRule,
   ConditionRuleType,
+  CoreBlockGroup,
   DisplayCondition,
   GlobalStyle,
   OverlayPanel,
@@ -22,7 +23,10 @@ import {
   SvgAsset,
 } from '../types/plugin';
 import { compileGlobalStylesCss } from '../compiler/pluginPhpTemplates';
+import { getBlockNativeCapabilities } from '../data/blockSchemas';
+import { sanitizeSvg } from '../utils/sanitizeHtml';
 import { AnimationsPanel } from './AnimationsPanel';
+import { BlockThemesPanel } from './BlockThemesPanel';
 
 interface BlocksDesignViewProps {
   config: StudioConfig;
@@ -30,7 +34,7 @@ interface BlocksDesignViewProps {
   onToast: (message: string) => void;
 }
 
-type SubTab = 'blocks' | 'styles' | 'conditions' | 'overlays' | 'animations' | 'assets';
+type SubTab = 'blocks' | 'themes' | 'styles' | 'conditions' | 'overlays' | 'animations' | 'assets';
 type ViewportMode = 'desktop' | 'tablet' | 'mobile';
 
 const BUILTIN_DYNAMIC_TAGS = [
@@ -52,7 +56,9 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
   onToast,
 }) => {
   const [subTab, setSubTab] = useState<SubTab>('blocks');
-  const [blockFilter, setBlockFilter] = useState<'all' | 'core-layout' | 'pro-interactive'>('all');
+  const [blockFilter, setBlockFilter] = useState<'all' | CoreBlockGroup>('all');
+  const [blockSourceFilter, setBlockSourceFilter] = useState<'all' | 'essential-blocks' | 'blockcraft-unique'>('all');
+  const [blockSearch, setBlockSearch] = useState('');
 
   // Global styles state
   const [selectedStyleId, setSelectedStyleId] = useState<string>(config.globalStyles[0]?.id ?? '');
@@ -341,9 +347,48 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
     onToast('Removed local pattern.');
   };
 
-  const visibleCoreBlocks = config.coreBlocks.filter((b) =>
-    blockFilter === 'all' ? true : b.group === blockFilter
-  );
+  const groupLabels: Record<CoreBlockGroup, string> = {
+    'core-layout': 'Core Layout',
+    'pro-interactive': 'Pro Interactive',
+    'content-marketing': 'Content & Marketing',
+    'dynamic-media': 'Media & Dynamic',
+  };
+
+  const blockGroupCounts = useMemo(() => {
+    const counts: Record<CoreBlockGroup, number> = {
+      'core-layout': 0,
+      'pro-interactive': 0,
+      'content-marketing': 0,
+      'dynamic-media': 0,
+    };
+    config.coreBlocks.forEach((b) => {
+      if (b.group in counts) counts[b.group] += 1;
+    });
+    return counts;
+  }, [config.coreBlocks]);
+
+  const blockSourceCounts = useMemo(() => {
+    let eb = 0;
+    let unique = 0;
+    config.coreBlocks.forEach((b) => {
+      if (b.source === 'blockcraft-unique') unique += 1;
+      else eb += 1;
+    });
+    return { eb, unique };
+  }, [config.coreBlocks]);
+
+  const normalizedBlockQuery = blockSearch.trim().toLowerCase();
+  const visibleCoreBlocks = config.coreBlocks.filter((b) => {
+    if (blockFilter !== 'all' && b.group !== blockFilter) return false;
+    const src = b.source === 'blockcraft-unique' ? 'blockcraft-unique' : 'essential-blocks';
+    if (blockSourceFilter !== 'all' && src !== blockSourceFilter) return false;
+    if (!normalizedBlockQuery) return true;
+    return (
+      b.name.toLowerCase().includes(normalizedBlockQuery) ||
+      b.slug.toLowerCase().includes(normalizedBlockQuery) ||
+      b.description.toLowerCase().includes(normalizedBlockQuery)
+    );
+  });
 
   // Compute inline preview style for selected GlobalStyle
   const activePreviewStyle = useMemo<React.CSSProperties>(() => {
@@ -377,7 +422,7 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
             Blocks, Global Styles &amp; Overlays
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            GenerateBlocks Pro 2.x capabilities — structural blocks, responsive CSS classes, dynamic tags, display conditions, overlays, and patterns (Contact Forms excluded).
+            {config.coreBlocks.length} Block API v3 blocks ({blockSourceCounts.eb} Essential Blocks + {blockSourceCounts.unique} Unique BlockCraft blocks) with the 3-tab General / Style / Advanced Inspector, Desktop/Tablet/Mobile responsive controls, Normal/Hover styling, visual presets, global styles, visibility conditions, overlays, and patterns.
           </p>
         </div>
 
@@ -389,6 +434,7 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
           {(
             [
               ['blocks', 'Blocks'],
+              ['themes', `Block Themes (${8 + (config.blockThemes?.length || 0)})`],
               ['styles', 'Global Styles'],
               ['conditions', 'Tags & Conditions'],
               ['overlays', 'Overlays'],
@@ -417,20 +463,22 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
       {/* TAB 1: Core & Pro Blocks */}
       {subTab === 'blocks' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
               {(
                 [
-                  ['all', `All Blocks (${config.coreBlocks.length})`],
-                  ['core-layout', 'Core Layout (6)'],
-                  ['pro-interactive', 'Pro Interactive (4)'],
+                  ['all', `All (${config.coreBlocks.length})`],
+                  ['core-layout', `Core Layout (${blockGroupCounts['core-layout']})`],
+                  ['pro-interactive', `Pro Interactive (${blockGroupCounts['pro-interactive']})`],
+                  ['content-marketing', `Content & Marketing (${blockGroupCounts['content-marketing']})`],
+                  ['dynamic-media', `Media & Dynamic (${blockGroupCounts['dynamic-media']})`],
                 ] as const
               ).map(([key, label]) => (
                 <button
                   key={key}
                   type="button"
                   onClick={() => setBlockFilter(key)}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`min-h-[34px] rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     blockFilter === key ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -438,8 +486,40 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
                 </button>
               ))}
             </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="search"
+                value={blockSearch}
+                onChange={(e) => setBlockSearch(e.target.value)}
+                placeholder="Filter blocks…"
+                aria-label="Filter blocks by name, slug, or description"
+                className="min-h-[38px] w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none sm:w-56"
+              />
+            </div>
+          </div>
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
+              {(
+                [
+                  ['all', `All Sources (${config.coreBlocks.length})`],
+                  ['essential-blocks', `Essential Blocks (${blockSourceCounts.eb})`],
+                  ['blockcraft-unique', `BlockCraft Unique (${blockSourceCounts.unique})`],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setBlockSourceFilter(key)}
+                  className={`min-h-[32px] rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                    blockSourceFilter === key ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <p className="text-xs text-slate-500">
-              Contact Form blocks intentionally omitted · All blocks target WordPress Block API v3
+              58 Instant Native &amp; InnerBlocks · 15 Live WP/WooCommerce Query · Essential Blocks 3-Tab Inspector
             </p>
           </div>
 
@@ -448,23 +528,37 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
                   <th className="px-4 py-3">Block</th>
-                  <th className="px-4 py-3">Capabilities</th>
+                  <th className="px-4 py-3">Editor Mode &amp; Capabilities</th>
                   <th className="px-4 py-3">Description</th>
                   <th className="px-4 py-3 text-right">Include in ZIP</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {visibleCoreBlocks.map((block) => (
+                {visibleCoreBlocks.map((block) => {
+                  const shortSlug = block.slug.includes('/') ? block.slug.split('/').pop() || block.slug : block.slug;
+                  const nativeMeta = getBlockNativeCapabilities(shortSlug);
+                  const isUnique = block.source === 'blockcraft-unique';
+                  return (
                   <tr key={block.id} className="hover:bg-slate-50/70">
                     <td className="px-4 py-3.5 align-top">
                       <div className="font-semibold text-slate-900">{block.name}</div>
-                      <div className="mt-0.5 font-mono text-xs text-slate-500">{block.slug}</div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                        <span className="font-mono text-slate-500">{block.slug}</span>
+                        <span className={isUnique ? 'text-slate-500' : 'font-medium text-blue-600'}>
+                          · {isUnique ? 'BlockCraft Unique' : 'Essential Blocks'}
+                        </span>
+                      </div>
                     </td>
                     <td className="px-4 py-3.5 align-top text-xs text-slate-600">
-                      {block.group === 'pro-interactive' ? 'Pro Interactive' : 'Core Layout'}
-                      {block.supportsGlobalStyles ? ' · Global Styles' : ''}
-                      {block.supportsDynamicTags ? ' · Dynamic Tags' : ''}
-                      {block.supportsConditions ? ' · Conditions' : ''}
+                      <div className="font-medium text-slate-800">
+                        {nativeMeta.modeLabel} · {nativeMeta.capabilities.join(' · ')}
+                      </div>
+                      <div className="mt-0.5 text-slate-500">
+                        {groupLabels[block.group] || 'Core Layout'}
+                        {block.supportsGlobalStyles ? ' · Global Styles' : ''}
+                        {block.supportsDynamicTags ? ' · Dynamic Tags' : ''}
+                        {block.supportsConditions ? ' · Conditions' : ''}
+                      </div>
                     </td>
                     <td className="max-w-md px-4 py-3.5 align-top text-xs leading-relaxed text-slate-600">
                       {block.description}
@@ -492,11 +586,17 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
         </div>
+      )}
+
+      {/* TAB 1B: Block Themes (8 Built-In + Live-Synced Custom Themes) */}
+      {subTab === 'themes' && (
+        <BlockThemesPanel config={config} onChange={onChange} onToast={onToast} />
       )}
 
       {/* TAB 2: Global Styles & Design Tokens */}
@@ -562,7 +662,7 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
                           aria-label={`${tok.name} color`}
                           value={tok.value.startsWith('#') ? tok.value : '#2563eb'}
                           onChange={(e) => updateTokenValue(tok.id, e.target.value)}
-                          className="h-7 w-7 cursor-pointer rounded border border-slate-200 bg-white p-0.5"
+                          className="h-10 w-10 sm:h-8 sm:w-8 cursor-pointer rounded border border-slate-200 bg-white p-0.5"
                         />
                       )}
                       <input
@@ -576,7 +676,7 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
                         type="button"
                         aria-label={`Delete ${tok.name}`}
                         onClick={() => deleteDesignToken(tok.id)}
-                        className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-red-600"
+                        className="inline-flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded text-slate-400 hover:bg-slate-200/70 hover:text-red-600"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -591,14 +691,14 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Style List */}
             <div className="space-y-3 lg:col-span-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-slate-900">
                   Global Style Classes ({config.globalStyles.length})
                 </h2>
                 <button
                   type="button"
                   onClick={addGlobalStyle}
-                  className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
                 >
                   <Plus className="h-3.5 w-3.5" /> Add Class
                 </button>
@@ -850,7 +950,7 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
                 <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-8 text-center">
                   <p className="text-sm font-semibold text-slate-900">No display conditions configured</p>
                   <p className="mt-1 text-xs text-slate-600">
-                    Add rules to conditionally render blocks, overlays, or code snippets by user role, device, schedule, URL, or post meta.
+                    Add rules to conditionally render any Gutenberg block (core, BlockCraft, custom, or third-party), overlay, or code snippet by user role, device, schedule, URL, post meta, or WooCommerce cart.
                   </p>
                   <button
                     type="button"
@@ -914,6 +1014,8 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
                           <option value="meta_compare">Post Meta</option>
                           <option value="schedule">Date Schedule</option>
                           <option value="day_of_week">Day of Week</option>
+                          <option value="wc_cart_status">WC Cart Status</option>
+                          <option value="wc_has_product">WC Cart Has Product ID</option>
                         </select>
                         <input
                           type="text"
@@ -1161,7 +1263,7 @@ export const BlocksDesignView: React.FC<BlocksDesignViewProps> = ({
                   >
                     <div
                       className="flex h-12 items-center justify-center text-slate-700 [&>svg]:h-8 [&>svg]:w-8"
-                      dangerouslySetInnerHTML={{ __html: asset.svg }}
+                      dangerouslySetInnerHTML={{ __html: sanitizeSvg(asset.svg) }}
                     />
                     <div className="mt-3">
                       <div className="truncate text-xs font-medium text-slate-900">{asset.name}</div>

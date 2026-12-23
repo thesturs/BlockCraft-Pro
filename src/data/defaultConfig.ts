@@ -1,19 +1,29 @@
 import { StudioConfig } from '../types/plugin';
+import { ESSENTIAL_BLOCKS_NEW } from './essentialBlocks';
+import { GUTENKIT_BLOCKS } from './gutenkitBlocks';
+import { OTTER_PRO_BLOCKS } from './otterProBlocks';
 
-export const STUDIO_VERSION = '1.3.0';
-export const PLUGIN_VERSION = '1.3.0';
+export const STUDIO_VERSION = '3.4.0';
+export const PLUGIN_VERSION = '3.4.0';
 export const WP_TESTED_UP_TO = '7.2';
 
 /**
- * Clean Production Baseline for BlockCraft Pro v1.3.0.
+ * Clean Production Baseline for BlockCraft Pro Studio v3.4.0 / Plugin v3.4.0.
  * Zero pre-seeded sample items across every module:
- * - All 10 built-in Core & Pro blocks enabled and ready
+ * - All 73 built-in blocks enabled (50 Essential Blocks + 23 unique BlockCraft blocks, zero form/external-API blocks)
+ * - Universal Theme & Master-Theme Compatibility Engine (FSE/Block themes, Astra, Kadence, GeneratePress, Blocksy, OceanWP, Storefront, Avada, Elementor, Divi, Bricks)
+ * - Unified Essential Blocks 3-tab Gutenberg Inspector (General / Style / Advanced), 8 Built-In Visual Themes + Live-Synced Custom Themes, Smart Guard & Force Edge-to-Edge full-width breakout with Boxed vs Full-Bleed inner width, Responsive Desktop/Tablet/Mobile controls & Normal/Hover states
+ * - Companion Module Hub + Automated 4-Category Conflict Guard in Settings -> Modules pre-wired for ProSliders & FormaForge Forms via live Google Drive release manifests + GitHub repository links
+ * - Universal Visibility Conditions & Animations registered server-side across ALL Gutenberg blocks (zero ServerSideRender schema conflicts)
  * - All WordPress core blocks, embed variations, and core patterns untouched (enabled: true)
- * - Zero sample tokens, styles, conditions, overlays, patterns, assets, custom blocks,
- *   post meta field groups, flat-file snippets, or animation presets.
+ * - Responsive Mega Menu disabled by default (uses active theme nav until activated; 6 Style Presets ready)
+ * - Performance: safe core speed wins ON, aggressive toggles OFF, empty hint lists
+ * - Google Drive Auto-Updater: clean slate (connect Google Drive folder to enable remote updates)
+ * - Zero sample tokens, styles, custom themes, conditions, overlays, patterns, assets, custom blocks,
+ *   post meta field groups, flat-file snippets, animation presets, or mega menus.
  */
 export const DEFAULT_CONFIG: StudioConfig = {
-  schemaVersion: 4,
+  schemaVersion: 16,
   studioVersion: STUDIO_VERSION,
   pluginVersion: PLUGIN_VERSION,
   pluginName: 'BlockCraft Pro',
@@ -27,12 +37,22 @@ export const DEFAULT_CONFIG: StudioConfig = {
     {
       slug: 'blockcraft-layout',
       title: 'BlockCraft Layout',
-      description: 'Core structural Element, Text, Media, Shape, and Query Loop blocks.',
+      description: 'Essential Blocks Row, Flex Container, Wrapper, plus SVG Shape and Query Loop blocks.',
     },
     {
       slug: 'blockcraft-interactive',
       title: 'BlockCraft Interactive',
-      description: 'Pro interactive Tabs, Accordion, Carousel, and Navigation blocks.',
+      description: 'Essential Blocks Tabs, Accordion, Slider, Parallax Slider, Toggle Content, Flipbox, Popup, Stack Cards, Promo, Hotspots, Countdown, and FAQ blocks.',
+    },
+    {
+      slug: 'blockcraft-content',
+      title: 'BlockCraft Content & Marketing',
+      description: 'Essential Blocks Advanced Heading, Call to Action, Info Box, Feature List, Notice, Buttons, Pricing Table, Team, Testimonials, Counter, and Progress Bar.',
+    },
+    {
+      slug: 'blockcraft-media',
+      title: 'BlockCraft Media & Dynamic',
+      description: 'Essential Blocks Post Grid/Carousel, Woo Product Grid/Carousel, Table of Contents, Taxonomy, Breadcrumbs, Gallery, Video, Data Table, Timeline, Social, and Maps.',
     },
     {
       slug: 'blockcraft-custom',
@@ -51,9 +71,10 @@ export const DEFAULT_CONFIG: StudioConfig = {
     {
       id: 'blk-element',
       slug: 'blockcraft/element',
-      name: 'Element',
+      name: 'Wrapper',
       group: 'core-layout',
-      description: 'Unified semantic HTML wrapper with CSS Grid, Flexbox, advanced backgrounds, effects, transforms, and custom HTML attributes.',
+      source: 'essential-blocks',
+      description: 'Essential Blocks style Block Wrapper with InnerBlocks, CSS Grid/Flex layout, Normal/Hover styling, responsive spacing, and custom HTML tags.',
       enabled: true,
       supportsDynamicTags: true,
       supportsGlobalStyles: true,
@@ -63,9 +84,10 @@ export const DEFAULT_CONFIG: StudioConfig = {
     {
       id: 'blk-text',
       slug: 'blockcraft/text',
-      name: 'Text & Button',
-      group: 'core-layout',
-      description: 'Unified Headline, Paragraph, and Button block with full typography, inline SVG icons, dynamic tags, and hover states.',
+      name: 'Advanced Heading',
+      group: 'content-marketing',
+      source: 'essential-blocks',
+      description: 'Essential Blocks style Advanced Heading & CTA copy block with Preset 1–3 layouts, inline RichText, HTML tag switcher, responsive typography, and hover styles.',
       enabled: true,
       supportsDynamicTags: true,
       supportsGlobalStyles: true,
@@ -75,9 +97,10 @@ export const DEFAULT_CONFIG: StudioConfig = {
     {
       id: 'blk-media',
       slug: 'blockcraft/media',
-      name: 'Media',
-      group: 'core-layout',
-      description: 'Clean <img> and <figure>/<figcaption> markup with aspect ratios, object-fit, overlays, and dynamic featured/meta image binding.',
+      name: 'Advanced Image',
+      group: 'dynamic-media',
+      source: 'essential-blocks',
+      description: 'Essential Blocks style Advanced Image with caption presets, aspect ratios, rounded/masked shapes, hover zoom transitions, and native Media Library placeholder.',
       enabled: true,
       supportsDynamicTags: true,
       supportsGlobalStyles: true,
@@ -87,9 +110,10 @@ export const DEFAULT_CONFIG: StudioConfig = {
     {
       id: 'blk-shape',
       slug: 'blockcraft/shape',
-      name: 'Shape',
+      name: 'Shape & Divider',
       group: 'core-layout',
-      description: 'Standalone inline SVG icon and section divider block backed by the unified Asset Library.',
+      source: 'blockcraft-unique',
+      description: 'Standalone inline SVG icon and section divider block backed by the unified Asset Library with Essential Blocks 3-tab styling.',
       enabled: true,
       supportsDynamicTags: false,
       supportsGlobalStyles: true,
@@ -101,6 +125,7 @@ export const DEFAULT_CONFIG: StudioConfig = {
       slug: 'blockcraft/query',
       name: 'Query',
       group: 'core-layout',
+      source: 'blockcraft-unique',
       description: 'Advanced WP_Query builder supporting Custom Post Types, tax/meta queries, ACF & BlockCraft field groups, and pagination.',
       enabled: true,
       supportsDynamicTags: true,
@@ -113,6 +138,7 @@ export const DEFAULT_CONFIG: StudioConfig = {
       slug: 'blockcraft/looper',
       name: 'Looper & Loop Item',
       group: 'core-layout',
+      source: 'blockcraft-unique',
       description: 'Flexible CSS Grid/Flex iterator paired with Query or repeater sources with zero-results fallback templates.',
       enabled: true,
       supportsDynamicTags: true,
@@ -123,9 +149,10 @@ export const DEFAULT_CONFIG: StudioConfig = {
     {
       id: 'blk-tabs',
       slug: 'blockcraft/tabs',
-      name: 'Tabs',
+      name: 'Advanced Tabs',
       group: 'pro-interactive',
-      description: 'WCAG ARIA-compliant horizontal or vertical tabbed panels with keyboard arrow navigation and URL hash syncing.',
+      source: 'essential-blocks',
+      description: 'Essential Blocks style horizontal or vertical tabbed panels with Preset 1–3 styling, keyboard arrow navigation, and direct on-canvas tab editing.',
       enabled: true,
       supportsDynamicTags: true,
       supportsGlobalStyles: true,
@@ -137,7 +164,8 @@ export const DEFAULT_CONFIG: StudioConfig = {
       slug: 'blockcraft/accordion',
       name: 'Accordion',
       group: 'pro-interactive',
-      description: 'Accessible collapsible disclosure panels for FAQs and specifications with single or multi-open behavior.',
+      source: 'essential-blocks',
+      description: 'Essential Blocks style collapsible accordion panels with Preset 1–3 borders/icons, single or multi-open modes, and inline RichText editing.',
       enabled: true,
       supportsDynamicTags: true,
       supportsGlobalStyles: true,
@@ -147,9 +175,10 @@ export const DEFAULT_CONFIG: StudioConfig = {
     {
       id: 'blk-carousel',
       slug: 'blockcraft/carousel',
-      name: 'Carousel',
+      name: 'Slider',
       group: 'pro-interactive',
-      description: 'Lightweight CSS Scroll-Snap slider with responsive slides-per-view, arrow/dot controls, and Query Looper integration.',
+      source: 'essential-blocks',
+      description: 'Essential Blocks style responsive content & image Slider with Preset 1–3 layouts, arrows, dot controls, and inline slide management.',
       enabled: true,
       supportsDynamicTags: true,
       supportsGlobalStyles: true,
@@ -159,18 +188,23 @@ export const DEFAULT_CONFIG: StudioConfig = {
     {
       id: 'blk-navigation',
       slug: 'blockcraft/navigation',
-      name: 'Site Navigation',
+      name: 'Advanced Navigation',
       group: 'pro-interactive',
-      description: 'Responsive site header and menu builder with accessible dropdowns, Overlay Mega-Menu triggers, and mobile off-canvas drawers.',
+      source: 'essential-blocks',
+      description: 'Essential Blocks style responsive site navigation bar with accessible dropdowns, Overlay triggers, and mobile off-canvas drawers.',
       enabled: true,
       supportsDynamicTags: true,
       supportsGlobalStyles: true,
       supportsConditions: true,
       apiVersion: 3,
     },
+    ...ESSENTIAL_BLOCKS_NEW,
+    ...GUTENKIT_BLOCKS,
+    ...OTTER_PRO_BLOCKS,
   ],
   designTokens: [],
   globalStyles: [],
+  blockThemes: [],
   conditions: [],
   overlays: [],
   patterns: [],
@@ -243,5 +277,125 @@ export const DEFAULT_CONFIG: StudioConfig = {
     defaultDurationMs: 550,
     defaultDelayMs: 0,
     presets: [],
+  },
+  megaMenu: {
+    enabled: false,
+    mobileBreakpoint: 1024,
+    defaultTrigger: 'hover',
+    closeOnOutsideClick: true,
+    menus: [],
+  },
+  performance: {
+    // Safe core speed wins ON by default
+    minifyAssets: true,
+    smartInlineCss: true,
+    inlineCssThresholdKb: 16,
+    conditionalFrontendCss: true,
+    disableEmojis: true,
+    cleanHeadTags: true,
+    speculationRulesEnabled: true,
+    speculationMode: 'prefetch',
+    speculationEagerness: 'conservative',
+    speculationExcludePaths: [],
+    asyncImageDecoding: true,
+    smartLazyAndLcp: true,
+    lcpSkipCount: 1,
+    preconnectOrigins: [],
+    dnsPrefetchOrigins: [],
+    preloadImages: [],
+    // Aggressive toggles OFF by default
+    disableEmbeds: false,
+    dequeueDashiconsGuests: false,
+    disableXmlRpc: false,
+    removeClassicThemeStyles: false,
+    dequeueJqueryMigrate: false,
+    heartbeatFrontendMode: 'default',
+    heartbeatEditorMode: 'default',
+    heartbeatIntervalSec: 60,
+  },
+  updater: {
+    enabled: false,
+    driveFolderId: '',
+    driveFolderName: '',
+    manifestFileId: '',
+    manifestUrl: '',
+    latestZipFileId: '',
+    keepVersionedArchives: true,
+    releaseNotes: '',
+    lastPublishedVersion: '',
+    lastPublishedAt: '',
+    lastPublishedSha256: '',
+  },
+  companionModules: [
+    {
+      id: 'prosliders',
+      slug: 'prosliders',
+      pluginBasename: 'prosliders/prosliders.php',
+      name: 'ProSliders',
+      tagline: 'Visual drag-and-drop Hero, Carousel, Showcase & Dynamic WP/WooCommerce Slider Builder',
+      description:
+        'Manage ProSliders as a standalone companion plugin directly from Settings -> Modules. Install, activate/deactivate, and update directly from your Google Drive release manifest with SHA-256 verification.',
+      adminPageSlug: 'prosliders',
+      blockSlug: 'prosliders/slider',
+      shortcodeExample: '[prosliders alias="hero-slider"]',
+      repoUrl: 'https://github.com/thesturs/ProSliders',
+      defaultRepoUrl: 'https://github.com/thesturs/ProSliders',
+      manifestUrl: 'https://drive.google.com/uc?export=download&id=1bJKODqaKR12VHn0gVY0Cip_2fyMy9ALc',
+      defaultManifestUrl: 'https://drive.google.com/uc?export=download&id=1bJKODqaKR12VHn0gVY0Cip_2fyMy9ALc',
+      enabled: true,
+      autoCheckUpdates: true,
+      knownVersion: '1.9.4',
+      highlights: [
+        '3-pane drag-and-drop slide editor with text, image, button & static overlay layers',
+        'Hero, Carousel, Showcase & dynamic Posts / WooCommerce sliders',
+        'Responsive breakpoints, touch swipe, Ken Burns & 9 entrance animations',
+        'Smart Slider 3 (.ss3) import, JSON export, Gutenberg block & shortcode',
+      ],
+    },
+    {
+      id: 'formaforge',
+      slug: 'formaforge',
+      pluginBasename: 'formaforge/formaforge.php',
+      name: 'FormaForge Forms',
+      tagline: 'Multi-step WordPress Form Builder with Conditional Logic, Calculations & Entries Ledger',
+      description:
+        'Manage FormaForge Forms as a standalone companion plugin directly from Settings -> Modules. Install, activate/deactivate, and update directly from your Google Drive release manifest with SHA-256 verification.',
+      adminPageSlug: 'formaforge',
+      blockSlug: 'formaforge/form',
+      shortcodeExample: '[formaforge id="1"]',
+      repoUrl: 'https://github.com/thesturs/FormaForge',
+      defaultRepoUrl: 'https://github.com/thesturs/FormaForge',
+      manifestUrl: 'https://drive.google.com/uc?export=download&id=182DMg--XfZbd_HGvK4si-NKSfOLbSbc6',
+      defaultManifestUrl: 'https://drive.google.com/uc?export=download&id=182DMg--XfZbd_HGvK4si-NKSfOLbSbc6',
+      enabled: true,
+      autoCheckUpdates: true,
+      knownVersion: '1.13.3',
+      highlights: [
+        '26 field types including Repeater rows, multi-page steps & conditional logic',
+        'Live field calculations, file uploads, 6 preset form themes & floating labels',
+        'Privacy-first Anti-Spam Suite (Turnstile, hCaptcha, Math, Time-Trap, Rate Limit)',
+        'Entries Ledger, CSV export, Mailgun/SMTP logs, webhooks & Gutenberg/shortcode embed',
+      ],
+    },
+  ],
+  conflictGuard: {
+    enabled: true,
+    autoCheckOnManifestRefresh: true,
+    blockCriticalOnUpdate: true,
+    warnMediumWithOverride: true,
+    checkGutenbergSchema: true,
+    checkEnvAndZip: true,
+    checkManagerAndPerformance: true,
+    checkAssetsAndSnippets: true,
+  },
+  themeCompat: {
+    isolationMode: 'balanced',
+    inheritThemeJsonTokens: true,
+    enableBodyPortals: true,
+    wpautopGuard: true,
+    dynamicRehydration: true,
+    themeAwareAlignment: true,
+    stickyOffsetMode: 'auto',
+    stickyOffsetPx: 0,
   },
 };

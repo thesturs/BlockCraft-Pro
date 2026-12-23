@@ -36,6 +36,11 @@
     font-family: var(--font-mono);
   }
 
+  html,
+  body {
+    overflow-x: clip;
+  }
+
   button,
   a,
   input,
@@ -50,6 +55,20 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 768px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .studio-topbar {
+    height: 48px !important;
+  }
 }
 
 @keyframes bc-fade { from { opacity: 0; } to { opacity: 1; } }

@@ -73,10 +73,16 @@ final class Animations {
 			return $block_content;
 		}
 
-		$defaults = $this->settings['animations'] ?? array();
-		$duration = max( 100, min( 3000, (int) ( $attr['durationMs'] ?? $defaults['defaultDurationMs'] ?? 550 ) ) );
-		$delay    = max( 0, min( 3000, (int) ( $attr['delayMs'] ?? $defaults['defaultDelayMs'] ?? 0 ) ) );
-		$easing   = sanitize_text_field( (string) ( $attr['easing'] ?? 'cubic-bezier(0.16, 1, 0.3, 1)' ) );
+		$defaults   = $this->settings['animations'] ?? array();
+		$duration   = max( 100, min( 3000, (int) ( $attr['durationMs'] ?? $defaults['defaultDurationMs'] ?? 550 ) ) );
+		$delay      = max( 0, min( 3000, (int) ( $attr['delayMs'] ?? $defaults['defaultDelayMs'] ?? 0 ) ) );
+		$raw_easing = trim( (string) ( $attr['easing'] ?? 'cubic-bezier(0.16, 1, 0.3, 1)' ) );
+		$safe_named = array( 'ease', 'ease-in', 'ease-out', 'ease-in-out', 'linear' );
+		if ( in_array( $raw_easing, $safe_named, true ) || 1 === preg_match( '/^cubic-bezier\\(\\s*-?\\d*\\.?\\d+\\s*,\\s*-?\\d*\\.?\\d+\\s*,\\s*-?\\d*\\.?\\d+\\s*,\\s*-?\\d*\\.?\\d+\\s*\\)$/', $raw_easing ) ) {
+			$easing = $raw_easing;
+		} else {
+			$easing = 'cubic-bezier(0.16, 1, 0.3, 1)';
+		}
 		$trigger  = ( (string) ( $attr['trigger'] ?? 'viewport' ) ) === 'hover' ? 'hover' : 'viewport';
 
 		$processor = new \\WP_HTML_Tag_Processor( $block_content );

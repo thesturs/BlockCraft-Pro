@@ -20,6 +20,7 @@ import {
   StudioConfig,
 } from '../types/plugin';
 import { renderHandlebarsPreview } from '../utils/handlebarsPreview';
+import { sanitizeCssForInlineStyle, sanitizePreviewHtml } from '../utils/sanitizeHtml';
 
 interface CustomBlocksViewProps {
   config: StudioConfig;
@@ -1062,9 +1063,9 @@ export const CustomBlocksView: React.FC<CustomBlocksViewProps> = ({
                       ) : (
                         <>
                           {selectedBlock.scopedFrontendCss && (
-                            <style>{selectedBlock.scopedFrontendCss}</style>
+                            <style>{sanitizeCssForInlineStyle(selectedBlock.scopedFrontendCss)}</style>
                           )}
-                          <div dangerouslySetInnerHTML={{ __html: previewResult.html }} />
+                          <div dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(previewResult.html) }} />
                         </>
                       )}
                     </div>

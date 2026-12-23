@@ -28,9 +28,9 @@ interface OverviewViewProps {
 
 const DEDUP_MATRIX = [
   {
-    capability: 'Runtime Targeting & Conditions',
-    sources: 'GenerateBlocks Pro + FluentSnippets',
-    resolution: 'Single shared Conditions engine evaluates roles, devices, URL paths/params, post types, schedules, and meta for blocks, overlays, and snippets.',
+    capability: 'Universal Visibility Conditions',
+    sources: 'GenerateBlocks Pro + Otter Pro + FluentSnippets',
+    resolution: 'Single shared Conditions engine injects a Visibility Conditions panel into ALL Gutenberg blocks (BlockCraft, core, custom, third-party), supporting presets, quick inline rules, invert logic, roles, devices, URLs, schedules, meta, and WooCommerce cart rules.',
     status: 'Unified',
   },
   {
@@ -70,14 +70,38 @@ const DEDUP_MATRIX = [
     status: 'Separated',
   },
   {
-    capability: 'Contact Form Blocks',
-    sources: 'GenerateBlocks Pro (Excluded)',
-    resolution: 'Intentionally omitted across block.json manifests, pattern templates, PHP modules, and frontend scripts.',
-    status: 'Excluded',
+    capability: 'Responsive Mega Menu Pro',
+    sources: 'Site Navigation + UberMenu / Superfly / Groovy Patterns',
+    resolution: 'Disabled by default (theme nav untouched, zero assets enqueued). Includes 6 display modes, sticky/transparent headers, dual logos, 6 Style Presets, 11 widgets (live search, shortcode, dynamic posts grid, WC mini-cart), badges, subtext, and dropdown BG scrims.',
+    status: 'Unified',
+  },
+  {
+    capability: 'Essential Blocks 3-Tab Editor, 8+ Themes & Full-Width Breakout',
+    sources: 'All 73 Built-In Blocks (46 Breakout-Eligible Layout, Media & Showcase Blocks)',
+    resolution: 'Every block uses the General | Style | Advanced Inspector with 8 curated full-surface Built-In Block Themes, live-synced Custom Themes, precision alignment, Desktop/Tablet/Mobile responsive controls, Normal/Hover states, and Smart Guard / Force Edge-to-Edge Full-Width Breakout (DOM getBoundingClientRect() geometry + optional Boxed Content vs Full-Bleed inner max-width).',
+    status: 'Unified',
+  },
+  {
+    capability: 'Companion Module Hub & Automated Conflict Guard',
+    sources: 'thesturs/ProSliders + thesturs/FormaForge via Google Drive',
+    resolution: 'Managed as standalone companion plugins in Settings & Modules with an automated 4-category Conflict Guard (server-side Gutenberg schema bridge, WP/PHP & read-only pre-extract ZipArchive collision scan, Block Manager & Performance interference, and CSS/JS handle & Code Snippet overlap checks)—blocking critical conflicts, warning on medium with override, and running on every check, pre-update, post-update, and manual audit.',
+    status: 'Unified',
+  },
+  {
+    capability: 'Frontend Speed & Performance',
+    sources: 'Built-in Core Web Vitals Engine',
+    resolution: 'Smart inline CSS routing (≤16 KB default), build-time + save-time minification, conditional asset loading, safe WP bloat cleanup, Speculation Rules prefetch, and Media/LCP hints.',
+    status: 'Optimized',
+  },
+  {
+    capability: 'Unified 73-Block Catalog (Zero Duplicates)',
+    sources: '50 Essential Blocks + 23 Unique BlockCraft Blocks',
+    resolution: 'Replaces all 36 overlapping duplicate blocks in-place with Essential Blocks-style versions (preserving existing slugs), adds 14 new Essential Blocks (Row, Flex Container, Call to Action, Notice, Interactive Promo/Cards, Parallax Slider, Table of Contents, Post/Testimonial/Woo Carousels, Taxonomy, Stack Cards, Woo Product Grid), and keeps 23 unique BlockCraft blocks with the identical EB UI. Form blocks & external API feeds excluded.',
+    status: 'Unified',
   },
   {
     capability: 'Backup, Sync & Admin Portal',
-    sources: 'All Five Source Plugins',
+    sources: 'All Unified Modules',
     resolution: 'One unified JSON import/export pipeline, one WordPress Admin screen, plus flat-file zero-DB snippet storage & Standalone mu-plugin runner.',
     status: 'Optimized',
   },
@@ -106,12 +130,12 @@ const DEMO_TABS = [
 
 const DEMO_FAQS = [
   {
-    q: 'Are any GenerateBlocks Contact Form blocks or form scripts included?',
-    a: 'No. Contact form blocks, form submission endpoints, and form wireframe patterns are strictly omitted from the plugin package.',
+    q: 'How do BlockCraft blocks behave inside the WordPress Gutenberg editor?',
+    a: 'All 73 built-in blocks (50 Essential Blocks + 23 unique BlockCraft blocks), Mega Menu, and Custom Blocks use the Essential Blocks-style General | Style | Advanced 3-tab Inspector with Desktop/Tablet/Mobile responsive controls, Normal/Hover states, Visual Style Presets, direct on-canvas RichText/InnerBlocks editing (58 instant blocks), and live WP/WooCommerce query previews (15 dynamic blocks).',
   },
   {
-    q: 'How do Code Snippets avoid duplicating Display Conditions?',
-    a: 'Code Snippets select directly from the same shared Conditions registry used by blocks and overlays—so URL paths, roles, devices, and schedules are authored once.',
+    q: 'Which frontend speed optimizations are enabled by default?',
+    a: 'Safe wins ship ON by default (CSS/JS minification, smart inline small CSS ≤16 KB, conditional asset loading, disabling emojis, cleaning head discovery tags, async/lazy/LCP image hints, and conservative Speculation Rules prefetch). Aggressive toggles remain OFF until you opt in.',
   },
   {
     q: 'What happens if a PHP snippet throws a fatal error in WordPress?',
@@ -138,9 +162,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const userRecordCount = countUserRecords(config);
 
   const carouselSlides = [
-    { title: 'GenerateBlocks Pro (No Forms)', detail: 'Element, Text, Media, Shape, Query/Looper, Tabs, Accordion, Carousel, Navigation, Global Styles & Overlays.' },
-    { title: 'Lazy Blocks Pro Engine', detail: '30 field types, Control & Field Conditional Logic, Scoped CSS/JS, Block Context, Preloading & SEO Indexing.' },
-    { title: 'FluentSnippets + Lightweight Animations', detail: 'Zero-DB flat-file PHP/HTML/CSS/JS snippets plus universal GPU entrance animations, count-up & typing effects.' },
+    { title: 'Frontend Speed & Performance', detail: 'Smart inline CSS (≤16 KB), build-time minification, modular on-demand CSS/JS, WP 7.2 block manifest, Speculation Rules & LCP hints.' },
+    { title: 'Essential Blocks 3-Tab Gutenberg Canvas', detail: 'All 73 blocks (50 Essential Blocks + 23 unique BlockCraft blocks) with General/Style/Advanced tabs, Desktop/Tablet/Mobile responsive controls, Normal/Hover styling, and Visual Presets.' },
+    { title: 'Mega Menu Pro + Animations', detail: 'Disabled-by-default mega menu with 6 display modes, 6 Style Presets, 11 widgets (live search, shortcode, dynamic posts, WC mini-cart), dual logos, badges, and swipe drawer.' },
   ];
 
   return (
@@ -149,13 +173,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       <section className="flex flex-col gap-6 border-b border-slate-200 pb-8 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-3xl space-y-2.5">
           <p className="text-xs font-medium text-slate-500">
-            5-in-1 Unified WordPress Architecture · Version {config.pluginVersion} · Tested up to WordPress {config.wpTestedUpTo} (Vince)
+            Unified WordPress Suite · Version {config.pluginVersion} · Tested up to WordPress {config.wpTestedUpTo} (Vince)
           </p>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
             {config.pluginName} Workspace
           </h1>
           <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
-            Configure GenerateBlocks Pro layout &amp; interactive blocks (without contact forms), Block Manager governance, Lazy Blocks Pro custom blocks &amp; meta fields, FluentSnippets flat-file code execution, and lightweight universal block animations—compiled into one conflict-free installable WordPress plugin.
+            Configure all 73 Block API v3 blocks with the 3-tab General/Style/Advanced Inspector, 8 curated &amp; live-synced Custom Block Themes, the Companion Module Hub for ProSliders &amp; FormaForge Forms, Responsive Mega Menu, Block Manager governance, Lazy Blocks Pro custom blocks, flat-file snippets, block animations, and Frontend Performance Controls—compiled into one fast WordPress 7.2 plugin.
           </p>
         </div>
 
@@ -190,7 +214,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
           <p className="text-xs text-slate-600">
             {userRecordCount === 0
-              ? 'Your exported WordPress plugin ships completely clean with all 10 core blocks ready and all WordPress blocks untouched.'
+              ? `Your exported WordPress plugin ships completely clean with all ${config.coreBlocks.length} built-in blocks ready and all WordPress core blocks untouched.`
               : 'All currently configured styles, blocks, conditions, overlays, and snippets will be bundled into your exported plugin ZIP.'}
           </p>
         </div>
@@ -379,7 +403,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
 
             <div className="border-t border-slate-200 pt-5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-medium text-slate-500">
                   blockcraft/carousel · Slide {carouselIndex + 1} of {carouselSlides.length}
                 </p>
@@ -390,7 +414,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     onClick={() =>
                       setCarouselIndex((i) => (i - 1 + carouselSlides.length) % carouselSlides.length)
                     }
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50"
+                    className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
@@ -398,7 +422,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     type="button"
                     aria-label="Next slide"
                     onClick={() => setCarouselIndex((i) => (i + 1) % carouselSlides.length)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50"
+                    className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>
@@ -502,17 +526,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <div className="space-y-1.5">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
             <Code2 className="h-4 w-4 text-blue-600" />
-            Code Snippets Engine
+            Settings &amp; Companion Modules
           </div>
           <p className="text-xs leading-relaxed text-slate-600">
-            Flat-file zero-DB PHP/HTML/CSS/JS snippets with quarantine protection, shortcodes, and Standalone MU.
+            Install, activate/deactivate, and update ProSliders &amp; FormaForge Forms directly via verified Google Drive releases.
           </p>
           <button
             type="button"
-            onClick={() => onNavigate('code-snippets')}
+            onClick={() => onNavigate('settings')}
             className="text-xs font-medium text-blue-600 hover:underline"
           >
-            Open Code Snippets →
+            Open Companion Hub →
           </button>
         </div>
       </section>

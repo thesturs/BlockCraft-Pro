@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  CloudUpload,
   Copy,
   Download,
   FileCode2,
@@ -19,6 +20,7 @@ interface PackageInspectorViewProps {
   onLoadSampleKit: () => void;
   onResetDefaults: () => void;
   onExportZip: () => void;
+  onOpenDriveReleases?: () => void;
   isExporting: boolean;
   onToast: (message: string) => void;
 }
@@ -34,6 +36,7 @@ export const PackageInspectorView: React.FC<PackageInspectorViewProps> = ({
   onLoadSampleKit,
   onResetDefaults,
   onExportZip,
+  onOpenDriveReleases,
   isExporting,
   onToast,
 }) => {
@@ -160,6 +163,15 @@ export const PackageInspectorView: React.FC<PackageInspectorViewProps> = ({
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
             >
               <RotateCcw className="h-3.5 w-3.5" /> Clear to Clean Slate
+            </button>
+          )}
+          {onOpenDriveReleases && (
+            <button
+              type="button"
+              onClick={onOpenDriveReleases}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100 whitespace-nowrap"
+            >
+              <CloudUpload className="h-3.5 w-3.5" /> Publish to Drive
             </button>
           )}
           <button

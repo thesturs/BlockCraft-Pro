@@ -480,14 +480,14 @@ export const AnimationsPanel: React.FC<AnimationsPanelProps> = ({
 
           {/* Count-Up Sandbox */}
           <div className="space-y-3 border-t border-slate-200 pt-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-900">
                 Count-Up Number · data-bc-count
               </span>
               <button
                 type="button"
                 onClick={() => setCountRunId((n) => n + 1)}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
                 <RotateCcw className="h-3 w-3" /> Replay
               </button>
@@ -501,7 +501,7 @@ export const AnimationsPanel: React.FC<AnimationsPanelProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <label className="block text-[11px] font-medium text-slate-600">
                 Target Number
                 <input
@@ -538,14 +538,14 @@ export const AnimationsPanel: React.FC<AnimationsPanelProps> = ({
 
           {/* Typing Text Sandbox */}
           <div className="space-y-3 border-t border-slate-200 pt-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-900">
                 Typing Text · data-bc-typing
               </span>
               <button
                 type="button"
                 onClick={() => setTypingRunId((n) => n + 1)}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
                 <RotateCcw className="h-3 w-3" /> Replay
               </button>
@@ -556,8 +556,8 @@ export const AnimationsPanel: React.FC<AnimationsPanelProps> = ({
               <span className="ml-0.5 inline-block h-4 w-0.5 bg-blue-600 align-middle" aria-hidden="true" />
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              <label className="col-span-2 block text-[11px] font-medium text-slate-600">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <label className="sm:col-span-2 block text-[11px] font-medium text-slate-600">
                 Text String
                 <input
                   type="text"
