@@ -3,12 +3,12 @@ import { ESSENTIAL_BLOCKS_NEW } from './essentialBlocks';
 import { GUTENKIT_BLOCKS } from './gutenkitBlocks';
 import { OTTER_PRO_BLOCKS } from './otterProBlocks';
 
-export const STUDIO_VERSION = '3.5.0';
-export const PLUGIN_VERSION = '3.5.0';
+export const STUDIO_VERSION = '3.5.1';
+export const PLUGIN_VERSION = '3.5.1';
 export const WP_TESTED_UP_TO = '7.2';
 
 /**
- * Clean Production Baseline for BlockCraft Pro Studio v3.5.0 / Plugin v3.5.0.
+ * Clean Production Baseline for BlockCraft Pro Studio v3.5.1 / Plugin v3.5.1.
  * Zero pre-seeded sample items across every module:
  * - All 73 built-in blocks enabled (50 Essential Blocks + 23 unique BlockCraft blocks, zero form/external-API blocks)
  * - Dual-Source Update Engine: Google Drive + GitHub Releases side by side (primary source + automatic fallback, public repos + optional private-repo token) for BlockCraft Pro and Companion Modules
@@ -24,7 +24,7 @@ export const WP_TESTED_UP_TO = '7.2';
  *   post meta field groups, flat-file snippets, animation presets, or mega menus.
  */
 export const DEFAULT_CONFIG: StudioConfig = {
-  schemaVersion: 17,
+  schemaVersion: 18,
   studioVersion: STUDIO_VERSION,
   pluginVersion: PLUGIN_VERSION,
   pluginName: 'BlockCraft Pro',
@@ -332,6 +332,8 @@ export const DEFAULT_CONFIG: StudioConfig = {
     githubTagPrefix: 'v',
     githubIncludePrereleases: false,
     githubAssetPattern: '',
+    githubUploadVersionedArchive: true,
+    requireSha256: false,
     lastGithubReleaseTag: '',
     lastGithubReleaseUrl: '',
     lastGithubPublishedAt: '',

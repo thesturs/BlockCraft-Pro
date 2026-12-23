@@ -1441,6 +1441,8 @@ export function generateAdminJs(config: StudioConfig): string {
       githubTagPrefix: 'v',
       githubIncludePrereleases: false,
       githubAssetPattern: '',
+      githubUploadVersionedArchive: true,
+      requireSha256: false,
       lastGithubReleaseTag: '',
       lastGithubReleaseUrl: '',
       lastGithubPublishedAt: '',
@@ -5352,6 +5354,7 @@ export function generateAdminJs(config: StudioConfig): string {
         enabled: Boolean(upd.enabled),
         primarySource: upd.primarySource === 'github' ? 'github' : 'drive',
         autoFallback: upd.autoFallback !== false,
+        requireSha256: Boolean(upd.requireSha256),
         manifestUrl: upd.manifestUrl || '',
         githubRepo: upd.githubRepo || '',
         githubTagPrefix: upd.githubTagPrefix || 'v',
@@ -5383,6 +5386,7 @@ export function generateAdminJs(config: StudioConfig): string {
         enabled: Boolean(upd.enabled),
         primarySource: upd.primarySource === 'github' ? 'github' : 'drive',
         autoFallback: upd.autoFallback !== false,
+        requireSha256: Boolean(upd.requireSha256),
         manifestUrl: upd.manifestUrl || '',
         githubRepo: upd.githubRepo || '',
         githubTagPrefix: upd.githubTagPrefix || 'v',
@@ -5445,6 +5449,8 @@ export function generateAdminJs(config: StudioConfig): string {
       var st = updaterStatus || {};
       var srcLabel = st.sourceUsed === 'github' ? 'GitHub Releases' : (st.sourceUsed === 'drive' ? 'Google Drive' : '');
       var tokenLocked = st.githubTokenSource === 'constant';
+      var sourceLocked = Boolean(st.sourceLocked);
+      var repoLocked = Boolean(st.repoLocked);
       var hasToken = Boolean(st.hasGithubToken);
 
       function patchUpd(patch) {
@@ -5530,10 +5536,11 @@ export function generateAdminJs(config: StudioConfig): string {
 
           el('div', { className: 'bc-grid-2', style: { gap: '12px', alignItems: 'end' } },
             el('div', { className: 'bc-field' },
-              el('label', null, 'Primary Update Source'),
+              el('label', null, 'Primary Update Source' + (sourceLocked ? (' (Locked via ' + (st.updateSourceConstant || 'wp-config.php') + ')') : '')),
               el('select', {
                 className: 'bc-input',
-                value: upd.primarySource === 'github' ? 'github' : 'drive',
+                disabled: sourceLocked,
+                value: sourceLocked ? (st.primarySource === 'github' ? 'github' : 'drive') : (upd.primarySource === 'github' ? 'github' : 'drive'),
                 onChange: function (e) { patchUpd({ primarySource: e.target.value === 'github' ? 'github' : 'drive' }); },
               },
                 el('option', { value: 'drive' }, 'Google Drive (Manifest + ZIP)'),
@@ -5548,6 +5555,15 @@ export function generateAdminJs(config: StudioConfig): string {
               }),
               'Automatic fallback to secondary source when primary fails'
             )
+          ),
+
+          el('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px', marginTop: '10px', fontSize: '12px', fontWeight: 600, color: '#334155', cursor: 'pointer' } },
+            el('input', {
+              type: 'checkbox',
+              checked: Boolean(upd.requireSha256),
+              onChange: function (e) { patchUpd({ requireSha256: e.target.checked }); },
+            }),
+            'Require SHA-256 checksum verification before WordPress installs updates'
           )
         ),
 
@@ -5570,12 +5586,13 @@ export function generateAdminJs(config: StudioConfig): string {
           el('div', { className: 'bc-subbox' },
             el('strong', { style: { display: 'block', marginBottom: '8px' } }, 'GitHub Releases Source'),
             el('div', { className: 'bc-field', style: { marginBottom: '10px' } },
-              el('label', null, 'Repository (owner/repo or https://github.com/owner/repo)'),
+              el('label', null, 'Repository (owner/repo or https://github.com/owner/repo)' + (repoLocked ? (' — Locked via ' + (st.githubRepoConstant || 'wp-config.php')) : '')),
               el('input', {
                 type: 'text',
                 className: 'bc-input bc-mono',
+                disabled: repoLocked,
                 placeholder: 'owner/repo',
-                value: upd.githubRepo || '',
+                value: repoLocked ? (st.githubRepo || '') : (upd.githubRepo || ''),
                 onChange: function (e) { patchUpd({ githubRepo: e.target.value }); },
               })
             ),

@@ -2127,6 +2127,12 @@ ${enabledBlocks}
 
 == Changelog ==
 
+= 3.5.1 =
+* Releases & Auto-Updater Layout Alignment: Updated the Releases & WordPress Auto-Updater hero card, primary-source segmented control, automatic fallback toggle card, role-aware channel tab switcher, and two-column GitHub Releases workspace.
+* Canonical & Versioned Release Archives: GitHub Release bundling and direct publishing now emit the canonical ${config.pluginSlug}-pro.zip asset plus an optional versioned archive (${config.pluginSlug}-pro-vX.Y.Z.zip).
+* Strict SHA-256 Enforcement: Added the "Require SHA-256 checksum verification before WordPress installs updates" toggle across Studio, WordPress Admin, and includes/class-updater.php (rejects upgrades missing a digest when enabled).
+* wp-config.php Constant Overrides: Added ${config.pluginSlug.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_UPDATE_SOURCE and ${config.pluginSlug.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_GITHUB_REPO constant override support with a copyable snippet in Studio and lock indicators in WordPress Admin.
+
 = 3.5.0 =
 * Dual-Source Update Engine (Google Drive & GitHub Releases): Added GitHub Releases API v3 alongside Google Drive for both BlockCraft Pro's self-updater (includes/class-updater.php) and the Companion Module Hub (ProSliders and FormaForge Forms in includes/class-companion-hub.php).
 * Primary Source & Automatic Fallback: Choose Google Drive or GitHub Releases as the primary source per plugin, with optional automatic fallback to the secondary source when the primary source is unavailable or rate-limited. Update checks and WP Admin notices display which source answered and whether fallback triggered.

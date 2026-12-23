@@ -49,6 +49,7 @@ export interface GithubReleaseBundle {
   version: string;
   tagName: string;
   zipFileName: string;
+  versionedZipFileName: string | null;
   manifestFileName: string;
   checksumFileName: string;
   zipBlob: Blob;
@@ -65,6 +66,7 @@ export interface GithubPublishResult {
   releaseId: number;
   releaseUrl: string;
   zipFileName: string;
+  versionedZipFileName: string | null;
   zipAssetUrl: string;
   manifestFileName: string;
   manifestAssetUrl: string;
@@ -313,12 +315,18 @@ export async function compileGithubReleaseBundle(params: {
   targetVersion: string;
   tagPrefix: string;
   releaseNotes: string;
+  uploadVersionedArchive?: boolean;
+  requireSha256?: boolean;
 }): Promise<GithubReleaseBundle> {
   const parsed = parseGithubRepo(params.repoInput);
   const slug = params.config.pluginSlug;
   const cleanPrefix = (params.tagPrefix ?? 'v').replace(/[^A-Za-z0-9._-]/g, '');
   const tagName = `${cleanPrefix}${params.targetVersion}`;
-  const zipFileName = `${slug}-pro-v${params.targetVersion}.zip`;
+  const includeVersioned = params.uploadVersionedArchive !== false;
+  const zipFileName = `${slug}-pro.zip`;
+  const versionedZipFileName = includeVersioned
+    ? `${slug}-pro-v${params.targetVersion}.zip`
+    : null;
   const manifestFileName = `${slug}-update-manifest.json`;
   const checksumFileName = `${zipFileName}.sha256`;
 
@@ -330,6 +338,8 @@ export async function compileGithubReleaseBundle(params: {
       enabled: true,
       githubRepo: parsed ? parsed.fullName : params.config.updater.githubRepo,
       githubTagPrefix: cleanPrefix,
+      githubUploadVersionedArchive: includeVersioned,
+      requireSha256: Boolean(params.requireSha256 ?? params.config.updater.requireSha256),
       releaseNotes: params.releaseNotes,
     },
   };
@@ -366,6 +376,7 @@ export async function compileGithubReleaseBundle(params: {
     version: params.targetVersion,
     tagName,
     zipFileName,
+    versionedZipFileName,
     manifestFileName,
     checksumFileName,
     zipBlob,
@@ -391,18 +402,26 @@ function triggerBrowserDownload(blob: Blob, filename: string): void {
 
 export function downloadGithubReleaseBundle(bundle: GithubReleaseBundle): void {
   triggerBrowserDownload(bundle.zipBlob, bundle.zipFileName);
+  let delay = 250;
+  if (bundle.versionedZipFileName) {
+    const versionedName = bundle.versionedZipFileName;
+    window.setTimeout(() => {
+      triggerBrowserDownload(bundle.zipBlob, versionedName);
+    }, delay);
+    delay += 250;
+  }
   window.setTimeout(() => {
     triggerBrowserDownload(
       new Blob([bundle.manifestJson], { type: 'application/json' }),
       bundle.manifestFileName
     );
-  }, 250);
+  }, delay);
   window.setTimeout(() => {
     triggerBrowserDownload(
       new Blob([bundle.checksumText], { type: 'text/plain;charset=utf-8' }),
       bundle.checksumFileName
     );
-  }, 500);
+  }, delay + 250);
 }
 
 function resolveSafeUploadEndpoint(uploadUrlTemplate: string, fileName: string): string {
@@ -464,6 +483,8 @@ export async function publishPluginReleaseToGithub(params: {
   tagPrefix: string;
   releaseNotes: string;
   prerelease: boolean;
+  uploadVersionedArchive?: boolean;
+  requireSha256?: boolean;
   onStep?: (step: GithubPublishStepKey) => void;
 }): Promise<GithubPublishResult> {
   const parsed = parseGithubRepo(params.repoInput);
@@ -482,6 +503,8 @@ export async function publishPluginReleaseToGithub(params: {
     targetVersion: params.targetVersion,
     tagPrefix: params.tagPrefix,
     releaseNotes: params.releaseNotes,
+    uploadVersionedArchive: params.uploadVersionedArchive,
+    requireSha256: params.requireSha256,
   });
 
   params.onStep?.('create-release');
@@ -543,6 +566,16 @@ export async function publishPluginReleaseToGithub(params: {
     body: bundle.zipBlob,
   });
 
+  if (bundle.versionedZipFileName) {
+    await uploadGithubReleaseAsset({
+      uploadUrlTemplate,
+      token: cleanToken,
+      fileName: bundle.versionedZipFileName,
+      contentType: 'application/zip',
+      body: bundle.zipBlob,
+    });
+  }
+
   params.onStep?.('upload-manifest');
   const manifestObj = JSON.parse(bundle.manifestJson) as Record<string, unknown>;
   if (zipAsset.downloadUrl) {
@@ -573,6 +606,7 @@ export async function publishPluginReleaseToGithub(params: {
     releaseId,
     releaseUrl,
     zipFileName: bundle.zipFileName,
+    versionedZipFileName: bundle.versionedZipFileName,
     zipAssetUrl: zipAsset.downloadUrl || zipAsset.apiUrl,
     manifestFileName: bundle.manifestFileName,
     manifestAssetUrl: manifestAsset.downloadUrl || manifestAsset.apiUrl,

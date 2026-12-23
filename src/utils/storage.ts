@@ -148,6 +148,14 @@ export function loadStudioConfig(): StudioConfig {
           typeof parsed.updater?.autoFallback === 'boolean'
             ? parsed.updater.autoFallback
             : DEFAULT_CONFIG.updater.autoFallback,
+        githubUploadVersionedArchive:
+          typeof parsed.updater?.githubUploadVersionedArchive === 'boolean'
+            ? parsed.updater.githubUploadVersionedArchive
+            : DEFAULT_CONFIG.updater.githubUploadVersionedArchive,
+        requireSha256:
+          typeof parsed.updater?.requireSha256 === 'boolean'
+            ? parsed.updater.requireSha256
+            : DEFAULT_CONFIG.updater.requireSha256,
       },
       companionModules: mergeCompanionModules(parsed.companionModules),
       conflictGuard: {
@@ -336,6 +344,14 @@ export function validateImportedConfig(rawJson: string): {
           typeof parsed.updater?.autoFallback === 'boolean'
             ? parsed.updater.autoFallback
             : DEFAULT_CONFIG.updater.autoFallback,
+        githubUploadVersionedArchive:
+          typeof parsed.updater?.githubUploadVersionedArchive === 'boolean'
+            ? parsed.updater.githubUploadVersionedArchive
+            : DEFAULT_CONFIG.updater.githubUploadVersionedArchive,
+        requireSha256:
+          typeof parsed.updater?.requireSha256 === 'boolean'
+            ? parsed.updater.requireSha256
+            : DEFAULT_CONFIG.updater.requireSha256,
       },
       companionModules: mergeCompanionModules(parsed.companionModules),
       conflictGuard: {

@@ -30,6 +30,8 @@ final class Updater {
 
 	public const TOKEN_OPTION_KEY           = '${slug}_github_token';
 	public const COMPANION_TOKEN_OPTION_KEY = '${slug}_companion_github_token';
+	public const UPDATE_SOURCE_CONSTANT     = '${upperSlug}_UPDATE_SOURCE';
+	public const GITHUB_REPO_CONSTANT       = '${upperSlug}_GITHUB_REPO';
 	public const TOKEN_CONSTANT             = '${upperSlug}_GITHUB_TOKEN';
 	public const COMPANION_TOKEN_CONSTANT   = '${upperSlug}_COMPANION_GITHUB_TOKEN';
 
@@ -82,18 +84,39 @@ final class Updater {
 			? $settings['updater']
 			: array();
 
-		$raw_url     = isset( $updater['manifestUrl'] ) ? trim( (string) $updater['manifestUrl'] ) : '';
-		$primary_raw = isset( $updater['primarySource'] ) ? strtolower( trim( (string) $updater['primarySource'] ) ) : 'drive';
-		$primary     = in_array( $primary_raw, array( 'drive', 'github' ), true ) ? $primary_raw : 'drive';
+		$raw_url       = isset( $updater['manifestUrl'] ) ? trim( (string) $updater['manifestUrl'] ) : '';
+		$primary_raw   = isset( $updater['primarySource'] ) ? strtolower( trim( (string) $updater['primarySource'] ) ) : 'drive';
+		$primary       = in_array( $primary_raw, array( 'drive', 'github' ), true ) ? $primary_raw : 'drive';
+		$source_locked = false;
+		if ( defined( self::UPDATE_SOURCE_CONSTANT ) && is_string( constant( self::UPDATE_SOURCE_CONSTANT ) ) ) {
+			$const_src = strtolower( trim( (string) constant( self::UPDATE_SOURCE_CONSTANT ) ) );
+			if ( in_array( $const_src, array( 'drive', 'github' ), true ) ) {
+				$primary       = $const_src;
+				$source_locked = true;
+			}
+		}
+
 		$parsed_repo = self::parse_github_repo( isset( $updater['githubRepo'] ) ? (string) $updater['githubRepo'] : '' );
-		$tag_prefix  = isset( $updater['githubTagPrefix'] ) ? preg_replace( '/[^A-Za-z0-9._-]/', '', (string) $updater['githubTagPrefix'] ) : 'v';
+		$repo_locked = false;
+		if ( defined( self::GITHUB_REPO_CONSTANT ) && is_string( constant( self::GITHUB_REPO_CONSTANT ) ) ) {
+			$const_repo = self::parse_github_repo( (string) constant( self::GITHUB_REPO_CONSTANT ) );
+			if ( $const_repo ) {
+				$parsed_repo = $const_repo;
+				$repo_locked = true;
+			}
+		}
+
+		$tag_prefix = isset( $updater['githubTagPrefix'] ) ? preg_replace( '/[^A-Za-z0-9._-]/', '', (string) $updater['githubTagPrefix'] ) : 'v';
 
 		return array(
 			'enabled'                  => ! empty( $updater['enabled'] ),
 			'primarySource'            => $primary,
+			'sourceLocked'             => $source_locked,
 			'autoFallback'             => array_key_exists( 'autoFallback', $updater ) ? (bool) $updater['autoFallback'] : true,
+			'requireSha256'            => ! empty( $updater['requireSha256'] ),
 			'manifestUrl'              => self::normalize_drive_url( $raw_url ),
 			'githubRepo'               => $parsed_repo ? $parsed_repo['fullName'] : '',
+			'repoLocked'               => $repo_locked,
 			'githubTagPrefix'          => is_string( $tag_prefix ) ? $tag_prefix : 'v',
 			'githubIncludePrereleases' => ! empty( $updater['githubIncludePrereleases'] ),
 			'githubAssetPattern'       => isset( $updater['githubAssetPattern'] ) ? sanitize_text_field( (string) $updater['githubAssetPattern'] ) : '',
@@ -1121,9 +1144,20 @@ final class Updater {
 			);
 		}
 
-		if ( ! empty( $data['sha256'] ) ) {
+		$cfg          = $this->get_updater_settings();
+		$expected_sha = isset( $data['sha256'] ) ? strtolower( trim( (string) $data['sha256'] ) ) : '';
+
+		if ( ! empty( $cfg['requireSha256'] ) && '' === $expected_sha ) {
+			wp_delete_file( $tmp_file );
+			return new \\WP_Error(
+				'blockcraft_missing_checksum',
+				'Plugin update aborted: SHA-256 checksum verification is required, but this release did not provide a digest.'
+			);
+		}
+
+		if ( '' !== $expected_sha ) {
 			$actual = hash_file( 'sha256', $tmp_file );
-			if ( ! is_string( $actual ) || ! hash_equals( strtolower( $data['sha256'] ), strtolower( $actual ) ) ) {
+			if ( ! is_string( $actual ) || ! hash_equals( $expected_sha, strtolower( $actual ) ) ) {
 				wp_delete_file( $tmp_file );
 				return new \\WP_Error(
 					'blockcraft_checksum_mismatch',
@@ -1239,15 +1273,20 @@ final class Updater {
 		}
 		$current = isset( $saved['updater'] ) && is_array( $saved['updater'] ) ? $saved['updater'] : array();
 
+		$effective = $this->get_updater_settings();
+
 		if ( array_key_exists( 'enabled', $body ) ) {
 			$current['enabled'] = (bool) $body['enabled'];
 		}
-		if ( isset( $body['primarySource'] ) ) {
+		if ( isset( $body['primarySource'] ) && empty( $effective['sourceLocked'] ) ) {
 			$src                      = strtolower( trim( (string) $body['primarySource'] ) );
 			$current['primarySource'] = in_array( $src, array( 'drive', 'github' ), true ) ? $src : 'drive';
 		}
 		if ( array_key_exists( 'autoFallback', $body ) ) {
 			$current['autoFallback'] = (bool) $body['autoFallback'];
+		}
+		if ( array_key_exists( 'requireSha256', $body ) ) {
+			$current['requireSha256'] = (bool) $body['requireSha256'];
 		}
 		if ( array_key_exists( 'manifestUrl', $body ) ) {
 			$raw_manifest = trim( (string) $body['manifestUrl'] );
@@ -1265,7 +1304,7 @@ final class Updater {
 				$current['manifestUrl'] = '';
 			}
 		}
-		if ( array_key_exists( 'githubRepo', $body ) ) {
+		if ( array_key_exists( 'githubRepo', $body ) && empty( $effective['repoLocked'] ) ) {
 			$raw_repo = trim( (string) $body['githubRepo'] );
 			if ( '' !== $raw_repo ) {
 				$parsed = self::parse_github_repo( $raw_repo );
@@ -1330,12 +1369,17 @@ final class Updater {
 			'installedVersion'         => BLOCKCRAFT_VERSION,
 			'enabled'                  => $cfg['enabled'],
 			'primarySource'            => $cfg['primarySource'],
+			'sourceLocked'             => $cfg['sourceLocked'],
 			'autoFallback'             => $cfg['autoFallback'],
+			'requireSha256'            => $cfg['requireSha256'],
 			'manifestUrl'              => $cfg['manifestUrl'],
 			'githubRepo'               => $cfg['githubRepo'],
+			'repoLocked'               => $cfg['repoLocked'],
 			'githubTagPrefix'          => $cfg['githubTagPrefix'],
 			'githubIncludePrereleases' => $cfg['githubIncludePrereleases'],
 			'githubAssetPattern'       => $cfg['githubAssetPattern'],
+			'updateSourceConstant'     => self::UPDATE_SOURCE_CONSTANT,
+			'githubRepoConstant'       => self::GITHUB_REPO_CONSTANT,
 			'hasGithubToken'           => '' !== $token_info['token'],
 			'githubTokenSource'        => $token_info['source'],
 			'githubTokenConstant'      => self::TOKEN_CONSTANT,

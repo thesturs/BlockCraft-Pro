@@ -666,6 +666,8 @@ export interface DriveUpdaterConfig {
   githubTagPrefix: string;
   githubIncludePrereleases: boolean;
   githubAssetPattern: string;
+  githubUploadVersionedArchive: boolean;
+  requireSha256: boolean;
   lastGithubReleaseTag: string;
   lastGithubReleaseUrl: string;
   lastGithubPublishedAt: string;

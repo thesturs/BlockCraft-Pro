@@ -3,14 +3,15 @@ import {
   AlertCircle,
   Check,
   CheckCircle2,
+  Clock,
+  CloudUpload,
   Copy,
   Download,
   ExternalLink,
   Eye,
   EyeOff,
-  FolderGit2,
+  KeyRound,
   Loader2,
-  Lock,
   RefreshCw,
   ShieldCheck,
   Tag,
@@ -37,15 +38,6 @@ interface GithubReleasesPanelProps {
 
 const SEMVER_REGEX = /^\d+\.\d+\.\d+$/;
 
-function bumpVersion(version: string, part: 'patch' | 'minor'): string {
-  const parts = version.split('.').map((n) => parseInt(n, 10) || 0);
-  const major = parts[0] ?? 3;
-  const minor = parts[1] ?? 5;
-  const patch = parts[2] ?? 0;
-  if (part === 'minor') return `${major}.${minor + 1}.0`;
-  return `${major}.${minor}.${patch + 1}`;
-}
-
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '—';
   if (bytes < 1024) return `${bytes} B`;
@@ -56,7 +48,7 @@ function formatBytes(bytes: number): string {
 const PUBLISH_STEPS: Array<{ key: GithubPublishStepKey; label: string }> = [
   { key: 'compile-hash', label: 'Compile plugin ZIP, manifest JSON, and SHA-256 digest' },
   { key: 'create-release', label: 'Create GitHub Release tag and release notes' },
-  { key: 'upload-zip', label: 'Upload compiled plugin ZIP release asset' },
+  { key: 'upload-zip', label: 'Upload plugin ZIP release asset(s)' },
   { key: 'upload-manifest', label: 'Upload update manifest JSON and SHA-256 checksum file' },
 ];
 
@@ -73,7 +65,11 @@ export const GithubReleasesPanel: React.FC<GithubReleasesPanelProps> = ({
   );
   const [targetVersion, setTargetVersion] = useState(config.pluginVersion);
   const [releaseNotes, setReleaseNotes] = useState(config.updater.releaseNotes || '');
+  const [uploadVersionedArchive, setUploadVersionedArchive] = useState(
+    config.updater.githubUploadVersionedArchive !== false
+  );
   const [publishAsPrerelease, setPublishAsPrerelease] = useState(false);
+  const [requireSha256, setRequireSha256] = useState(Boolean(config.updater.requireSha256));
 
   // Strictly session-only in React memory; never saved to localStorage or plugin ZIP exports.
   const [sessionToken, setSessionToken] = useState('');
@@ -98,24 +94,63 @@ export const GithubReleasesPanel: React.FC<GithubReleasesPanelProps> = ({
     setRepoInput(config.updater.githubRepo || '');
   }, [config.updater.githubRepo]);
 
+  useEffect(() => {
+    setTagPrefix(config.updater.githubTagPrefix || 'v');
+  }, [config.updater.githubTagPrefix]);
+
+  useEffect(() => {
+    setUploadVersionedArchive(config.updater.githubUploadVersionedArchive !== false);
+  }, [config.updater.githubUploadVersionedArchive]);
+
+  useEffect(() => {
+    setRequireSha256(Boolean(config.updater.requireSha256));
+  }, [config.updater.requireSha256]);
+
   const parsedRepo = parseGithubRepo(repoInput);
   const versionValid = SEMVER_REGEX.test(targetVersion.trim());
+  const cleanTargetVersion = targetVersion.trim() || config.pluginVersion;
   const cleanPrefix = (tagPrefix || 'v').replace(/[^A-Za-z0-9._-]/g, '');
-  const tagPreview = `${cleanPrefix}${targetVersion.trim() || config.pluginVersion}`;
-  const wpConstantName = `${config.pluginSlug.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_GITHUB_TOKEN`;
+  const tagPreview = `${cleanPrefix}${cleanTargetVersion}`;
+  const primaryZipName = `${config.pluginSlug}-pro.zip`;
+  const versionedZipName = `${config.pluginSlug}-pro-v${cleanTargetVersion}.zip`;
+
+  const upperPrefix = config.pluginSlug.toUpperCase().replace(/[^A-Z0-9]/g, '_');
+  const wpSourceConstant = `${upperPrefix}_UPDATE_SOURCE`;
+  const wpRepoConstant = `${upperPrefix}_GITHUB_REPO`;
+  const wpTokenConstant = `${upperPrefix}_GITHUB_TOKEN`;
+  const snippetRepo = parsedRepo?.fullName || `your-org/${config.pluginSlug}-pro`;
+
+  const wpConfigSnippet = [
+    `define( '${wpSourceConstant}', 'github' );`,
+    `define( '${wpRepoConstant}', '${snippetRepo}' );`,
+    `// Optional: only required for private GitHub repositories`,
+    `define( '${wpTokenConstant}', 'github_pat_your_read_only_token' );`,
+  ].join('\n');
+
+  const githubApiEndpoint = parsedRepo
+    ? includePrereleases
+      ? `https://api.github.com/repos/${parsedRepo.fullName}/releases?per_page=10`
+      : `https://api.github.com/repos/${parsedRepo.fullName}/releases/latest`
+    : '';
+
+  const latestShaDigest = lastResult?.sha256 || config.updater.lastGithubSha256 || '';
 
   const saveRepoSettings = (overrides?: Partial<StudioConfig['updater']>) => {
-    const parsed = parseGithubRepo(overrides?.githubRepo ?? repoInput);
+    const rawRepo = overrides?.githubRepo ?? repoInput;
+    const parsed = parseGithubRepo(rawRepo);
     onChange({
       ...config,
       updater: {
         ...config.updater,
-        enabled: true,
-        githubRepo: parsed ? parsed.fullName : (overrides?.githubRepo ?? repoInput).trim(),
-        githubTagPrefix: (overrides?.githubTagPrefix ?? cleanPrefix),
+        githubRepo: parsed ? parsed.fullName : rawRepo.trim(),
+        githubTagPrefix: overrides?.githubTagPrefix ?? cleanPrefix,
         githubAssetPattern: (overrides?.githubAssetPattern ?? assetPattern).trim(),
         githubIncludePrereleases: overrides?.githubIncludePrereleases ?? includePrereleases,
+        githubUploadVersionedArchive:
+          overrides?.githubUploadVersionedArchive ?? uploadVersionedArchive,
+        requireSha256: overrides?.requireSha256 ?? requireSha256,
         releaseNotes: overrides?.releaseNotes ?? releaseNotes,
+        enabled: overrides?.enabled ?? config.updater.enabled,
       },
     });
   };
@@ -131,7 +166,7 @@ export const GithubReleasesPanel: React.FC<GithubReleasesPanelProps> = ({
     }
   };
 
-  const handleVerifyRepo = async () => {
+  const handleCheckReleases = async () => {
     setErrorMsg(null);
     setVerifyResult(null);
     const parsed = parseGithubRepo(repoInput);
@@ -150,7 +185,7 @@ export const GithubReleasesPanel: React.FC<GithubReleasesPanelProps> = ({
       setVerifyResult(result);
       if (result.ok && result.repo) {
         setRepoInput(result.repo.fullName);
-        saveRepoSettings({ githubRepo: result.repo.fullName });
+        saveRepoSettings({ githubRepo: result.repo.fullName, enabled: true });
         onToast(`Connected ${result.repo.fullName}${result.isPrivate ? ' (private)' : ' (public)'}.`);
       } else if (result.error) {
         setErrorMsg(result.error);
@@ -162,7 +197,7 @@ export const GithubReleasesPanel: React.FC<GithubReleasesPanelProps> = ({
 
   const handleDownloadBundle = async () => {
     if (!versionValid) {
-      setErrorMsg('Target version must use semantic format X.Y.Z (for example, 3.5.0).');
+      setErrorMsg('Release version must use semantic format X.Y.Z (for example, 3.5.1).');
       return;
     }
     setErrorMsg(null);
@@ -174,13 +209,25 @@ export const GithubReleasesPanel: React.FC<GithubReleasesPanelProps> = ({
         targetVersion: targetVersion.trim(),
         tagPrefix: cleanPrefix,
         releaseNotes,
+        uploadVersionedArchive,
+        requireSha256,
       });
       downloadGithubReleaseBundle(bundle);
-      if (parsedRepo) {
-        saveRepoSettings({ githubRepo: parsedRepo.fullName });
-      }
+      onChange({
+        ...config,
+        updater: {
+          ...config.updater,
+          githubRepo: parsedRepo ? parsedRepo.fullName : config.updater.githubRepo,
+          githubUploadVersionedArchive: uploadVersionedArchive,
+          requireSha256,
+          releaseNotes,
+          lastGithubSha256: bundle.sha256,
+        },
+      });
       onToast(
-        `Downloaded release bundle for ${bundle.tagName} (${bundle.zipFileName}, manifest JSON, and SHA-256).`
+        bundle.versionedZipFileName
+          ? `Downloaded release bundle (${bundle.zipFileName}, ${bundle.versionedZipFileName}, manifest JSON, and .sha256).`
+          : `Downloaded release bundle (${bundle.zipFileName}, manifest JSON, and .sha256).`
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to compile GitHub release bundle.');
@@ -192,16 +239,16 @@ export const GithubReleasesPanel: React.FC<GithubReleasesPanelProps> = ({
   const handleOpenPublishConfirm = () => {
     setErrorMsg(null);
     if (!parsedRepo) {
-      setErrorMsg('Enter and verify a GitHub repository (owner/repo) before publishing.');
+      setErrorMsg('Enter a valid GitHub repository (owner/repo) before publishing.');
       return;
     }
     if (!versionValid) {
-      setErrorMsg('Target version must use semantic format X.Y.Z (for example, 3.5.0).');
+      setErrorMsg('Release version must use semantic format X.Y.Z (for example, 3.5.1).');
       return;
     }
     if (!sessionToken.trim()) {
       setErrorMsg(
-        'Enter a session GitHub Personal Access Token (with Contents: Read and write) to publish directly, or click Download Release Bundle to upload manually.'
+        'Enter a session GitHub Personal Access Token (with Contents: Read & Write) to publish directly, or click Download Release Bundle (.zip).'
       );
       return;
     }
@@ -222,6 +269,8 @@ export const GithubReleasesPanel: React.FC<GithubReleasesPanelProps> = ({
         tagPrefix: cleanPrefix,
         releaseNotes,
         prerelease: publishAsPrerelease,
+        uploadVersionedArchive,
+        requireSha256,
         onStep: (step) => setActiveStep(step),
       });
       setLastResult(result);
@@ -236,6 +285,8 @@ export const GithubReleasesPanel: React.FC<GithubReleasesPanelProps> = ({
           githubTagPrefix: cleanPrefix,
           githubAssetPattern: assetPattern.trim(),
           githubIncludePrereleases: includePrereleases,
+          githubUploadVersionedArchive: uploadVersionedArchive,
+          requireSha256,
           releaseNotes,
           lastGithubReleaseTag: result.tagName,
           lastGithubReleaseUrl: result.releaseUrl,
@@ -253,106 +304,125 @@ export const GithubReleasesPanel: React.FC<GithubReleasesPanelProps> = ({
   };
 
   const activeStepIdx = activeStep ? PUBLISH_STEPS.findIndex((s) => s.key === activeStep) : -1;
+  const canPublishDirectly = Boolean(parsedRepo && versionValid && sessionToken.trim());
 
   return (
     <div className="space-y-6">
-      {/* Repository Connection & Settings */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">GitHub Repository Configuration</h2>
-            <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              Works immediately with public GitHub repositories using zero stored secrets. Add an optional
-              Personal Access Token for private repositories or direct publishing from Studio.
-            </p>
-          </div>
-          {parsedRepo && (
-            <a
-              href={`${parsedRepo.url}/releases`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-            >
-              <FolderGit2 className="h-3.5 w-3.5 text-slate-500" />
-              <span>View Releases</span>
-              <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
-            </a>
-          )}
-        </div>
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        {/* Left Column: Feed Setup + Compose & Publish */}
+        <div className="space-y-6 lg:col-span-7">
+          {/* Card 1: GitHub Repository & Releases Feed */}
+          <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5">
+            <div className="space-y-3">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 sm:text-base">
+                  1. GitHub Repository &amp; Releases Feed
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                  Works out of the box with public GitHub repositories. Add an optional session token
+                  below to inspect or publish to private repositories.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleCheckReleases}
+                  disabled={isVerifying || !repoInput.trim()}
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
+                >
+                  {isVerifying ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5 text-slate-500" />
+                  )}
+                  <span>Check Releases</span>
+                </button>
+                {parsedRepo && (
+                  <a
+                    href={`${parsedRepo.url}/releases`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-blue-700 hover:underline whitespace-nowrap"
+                  >
+                    <span>Open Releases</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                )}
+              </div>
+            </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
-          <div className="md:col-span-6">
-            <label
-              htmlFor="gh-repo-input"
-              className="block text-xs font-semibold text-slate-700"
-            >
-              GitHub Repository
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="gh-repo-input"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  GitHub Repository (owner/repo or URL)
+                </label>
+                <input
+                  id="gh-repo-input"
+                  type="text"
+                  value={repoInput}
+                  onChange={(e) => setRepoInput(e.target.value)}
+                  onBlur={() => {
+                    const parsed = parseGithubRepo(repoInput);
+                    if (parsed && parsed.fullName !== config.updater.githubRepo) {
+                      saveRepoSettings({ githubRepo: parsed.fullName });
+                    }
+                  }}
+                  placeholder={`your-org/${config.pluginSlug}-pro`}
+                  className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="gh-asset-pattern"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  ZIP Asset Name{' '}
+                  <span className="font-normal text-slate-400">(optional)</span>
+                </label>
+                <input
+                  id="gh-asset-pattern"
+                  type="text"
+                  value={assetPattern}
+                  onChange={(e) => setAssetPattern(e.target.value)}
+                  onBlur={() => saveRepoSettings({ githubAssetPattern: assetPattern.trim() })}
+                  placeholder={`${primaryZipName} (auto)`}
+                  className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                />
+                <p className="mt-1.5 text-[11px] text-slate-500">
+                  Leave blank to auto-match <code className="font-mono text-slate-700">{primaryZipName}</code>.
+                </p>
+              </div>
+            </div>
+
+            <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2.5 text-xs font-medium text-slate-700">
+              <input
+                type="checkbox"
+                checked={includePrereleases}
+                onChange={(e) => {
+                  setIncludePrereleases(e.target.checked);
+                  saveRepoSettings({ githubIncludePrereleases: e.target.checked });
+                }}
+                className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span>
+                Allow WordPress to track GitHub <strong className="font-semibold text-slate-900">pre-releases</strong> (beta / RC tags)
+              </span>
             </label>
-            <input
-              id="gh-repo-input"
-              type="text"
-              value={repoInput}
-              onChange={(e) => setRepoInput(e.target.value)}
-              onBlur={() => {
-                const parsed = parseGithubRepo(repoInput);
-                if (parsed && parsed.fullName !== config.updater.githubRepo) {
-                  saveRepoSettings({ githubRepo: parsed.fullName });
-                }
-              }}
-              placeholder="owner/repo or https://github.com/owner/repo"
-              className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            />
-          </div>
 
-          <div className="md:col-span-2">
-            <label
-              htmlFor="gh-tag-prefix"
-              className="block text-xs font-semibold text-slate-700"
-            >
-              Tag Prefix
-            </label>
-            <input
-              id="gh-tag-prefix"
-              type="text"
-              value={tagPrefix}
-              onChange={(e) => setTagPrefix(e.target.value)}
-              onBlur={() => saveRepoSettings({ githubTagPrefix: cleanPrefix })}
-              placeholder="v"
-              className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            />
-          </div>
-
-          <div className="md:col-span-4">
-            <label
-              htmlFor="gh-asset-pattern"
-              className="block text-xs font-semibold text-slate-700"
-            >
-              Asset Match Filter (Optional)
-            </label>
-            <input
-              id="gh-asset-pattern"
-              type="text"
-              value={assetPattern}
-              onChange={(e) => setAssetPattern(e.target.value)}
-              onBlur={() => saveRepoSettings({ githubAssetPattern: assetPattern.trim() })}
-              placeholder={`${config.pluginSlug}-pro`}
-              className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            />
-          </div>
-        </div>
-
-        {/* Session-only Token Field */}
-        <div className="border-t border-slate-100 pt-4">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
-            <div className="min-w-0 flex-1">
+            {/* Inset Session Token Card */}
+            <div className="rounded-lg border border-slate-200 bg-slate-50/40 p-4 space-y-2.5">
               <label
                 htmlFor="gh-session-token"
-                className="flex items-center gap-1.5 text-xs font-semibold text-slate-700"
+                className="flex items-center gap-1.5 text-xs font-semibold text-slate-800"
               >
-                <Lock className="h-3.5 w-3.5 text-slate-400" />
-                <span>Optional GitHub Access Token (Session Only)</span>
+                <KeyRound className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                <span>Session GitHub Token (Optional — Private Repos &amp; Direct Publish)</span>
               </label>
-              <div className="mt-1.5 flex gap-2">
+              <div className="flex gap-2">
                 <div className="relative flex-1">
                   <input
                     id="gh-session-token"
@@ -361,8 +431,8 @@ export const GithubReleasesPanel: React.FC<GithubReleasesPanelProps> = ({
                     onChange={(e) => setSessionToken(e.target.value)}
                     autoComplete="off"
                     spellCheck={false}
-                    placeholder="github_pat_... (only needed for private repos or direct publishing)"
-                    className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white pl-3 pr-10 font-mono text-xs text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    placeholder="github_pat_... (Fine-grained PAT with Contents: Read & Write)"
+                    className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white pl-3 pr-10 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                   />
                   <button
                     type="button"
@@ -377,286 +447,380 @@ export const GithubReleasesPanel: React.FC<GithubReleasesPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => setSessionToken('')}
-                    className="inline-flex min-h-[42px] items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-600 hover:bg-slate-50 whitespace-nowrap"
+                    className="inline-flex min-h-[42px] shrink-0 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-600 hover:bg-slate-50 whitespace-nowrap"
                   >
                     Clear
                   </button>
                 )}
               </div>
-              <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
-                Held strictly in memory for this browser tab — never saved to localStorage, JSON exports,
-                or compiled plugin ZIPs. For private WordPress update checks, add{' '}
-                <code className="font-mono text-slate-700">{wpConstantName}</code> in{' '}
-                <code className="font-mono text-slate-700">wp-config.php</code> or save a token inside{' '}
-                <strong>WP Admin → Updates</strong>.
+              <p className="text-[11px] leading-relaxed text-slate-500">
+                Held strictly in browser memory for this session — never saved to browser storage or
+                bundled into exported plugin ZIPs. Configure private-repo read tokens separately inside
+                WordPress Admin or <code className="font-mono text-slate-700">wp-config.php</code>.
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleVerifyRepo}
-                disabled={isVerifying || !repoInput.trim()}
-                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
-              >
-                {isVerifying ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
-                ) : (
-                  <RefreshCw className="h-3.5 w-3.5 text-slate-500" />
-                )}
-                <span>Verify Repository</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
-              <input
-                type="checkbox"
-                checked={includePrereleases}
-                onChange={(e) => {
-                  setIncludePrereleases(e.target.checked);
-                  saveRepoSettings({ githubIncludePrereleases: e.target.checked });
-                }}
-                className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-              />
-              <span>Include GitHub pre-releases when checking for updates</span>
-            </label>
-          </div>
-        </div>
-
-        {/* Verification Summary */}
-        {verifyResult?.ok && verifyResult.repo && (
-          <div className="flex flex-col gap-2 border-t border-slate-100 pt-4 text-xs text-slate-600 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-              <span className="font-semibold text-slate-900">{verifyResult.repo.fullName}</span>
-              <span aria-hidden="true">·</span>
-              <span>{verifyResult.isPrivate ? 'Private repository' : 'Public repository'}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">
-                Branch: {verifyResult.defaultBranch || 'main'}
-              </span>
-              {verifyResult.canPush !== null && (
-                <>
+            {/* Verification Summary */}
+            {verifyResult?.ok && verifyResult.repo && (
+              <div className="flex flex-col gap-2 border-t border-slate-100 pt-4 text-xs text-slate-600 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <span className="font-semibold text-slate-900">{verifyResult.repo.fullName}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{verifyResult.canPush ? 'Publish permitted' : 'Read-only access'}</span>
-                </>
-              )}
-              {verifyResult.rateLimitRemaining !== null && (
-                <>
+                  <span>{verifyResult.isPrivate ? 'Private' : 'Public'}</span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono tabular-nums">
-                    API quota: {verifyResult.rateLimitRemaining} left
+                    {verifyResult.defaultBranch || 'main'}
                   </span>
-                </>
-              )}
-            </div>
-            {verifyResult.latestRelease ? (
-              <a
-                href={verifyResult.latestRelease.htmlUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-mono text-xs font-medium text-blue-700 hover:underline whitespace-nowrap tabular-nums"
-              >
-                <Tag className="h-3.5 w-3.5" />
-                Latest: {verifyResult.latestRelease.tagName}
-                <ExternalLink className="h-3 w-3" />
-              </a>
-            ) : (
-              <span className="text-slate-500">No published releases yet</span>
+                  {verifyResult.rateLimitRemaining !== null && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">
+                        {verifyResult.rateLimitRemaining} API left
+                      </span>
+                    </>
+                  )}
+                </div>
+                {verifyResult.latestRelease ? (
+                  <a
+                    href={verifyResult.latestRelease.htmlUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-mono text-xs font-medium text-blue-700 hover:underline whitespace-nowrap tabular-nums"
+                  >
+                    <Tag className="h-3.5 w-3.5" />
+                    Latest: {verifyResult.latestRelease.tagName}
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                ) : (
+                  <span className="text-slate-500">No published releases yet</span>
+                )}
+              </div>
             )}
-          </div>
-        )}
 
-        {errorMsg && (
-          <div
-            role="alert"
-            className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-xs leading-relaxed text-red-800"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
-      </section>
-
-      {/* Release Bundler & Direct Publisher */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              Release Bundle &amp; Direct GitHub Publish
-            </h2>
-            <p className="mt-1 text-xs text-slate-600">
-              Compile the plugin ZIP, manifest JSON, and SHA-256 checksum to upload manually or publish
-              straight to GitHub Releases.
-            </p>
-          </div>
-          <div className="font-mono text-xs text-slate-500 tabular-nums whitespace-nowrap">
-            Tag preview: <strong className="text-slate-900">{tagPreview}</strong>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
-          <div className="md:col-span-4">
-            <label
-              htmlFor="gh-target-version"
-              className="block text-xs font-semibold text-slate-700"
-            >
-              Target Release Version
-            </label>
-            <div className="mt-1.5 flex gap-2">
-              <input
-                id="gh-target-version"
-                type="text"
-                value={targetVersion}
-                onChange={(e) => setTargetVersion(e.target.value)}
-                placeholder="3.5.0"
-                className="min-h-[42px] min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 tabular-nums focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-              />
-              <button
-                type="button"
-                onClick={() => setTargetVersion(bumpVersion(targetVersion, 'patch'))}
-                className="min-h-[42px] rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap"
+            {errorMsg && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-xs leading-relaxed text-red-800"
               >
-                +Patch
-              </button>
-              <button
-                type="button"
-                onClick={() => setTargetVersion(bumpVersion(targetVersion, 'minor'))}
-                className="min-h-[42px] rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap"
-              >
-                +Minor
-              </button>
-            </div>
-            {!versionValid && (
-              <p className="mt-1 text-[11px] text-red-600">
-                Use semantic version format X.Y.Z (e.g. 3.5.0).
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+          </section>
+
+          {/* Card 2: Compose & Publish GitHub Release */}
+          <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 sm:text-base">
+                2. Compose &amp; Publish GitHub Release
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                Compile a WordPress-ready ZIP with embedded SHA-256 verification and either publish
+                directly to GitHub Releases or download the release bundle for manual upload.
               </p>
-            )}
-          </div>
+            </div>
 
-          <div className="md:col-span-8">
-            <label
-              htmlFor="gh-release-notes"
-              className="block text-xs font-semibold text-slate-700"
-            >
-              Release Notes (Changelog)
-            </label>
-            <textarea
-              id="gh-release-notes"
-              rows={3}
-              value={releaseNotes}
-              onChange={(e) => setReleaseNotes(e.target.value)}
-              onBlur={() => saveRepoSettings({ releaseNotes })}
-              placeholder="- Added dual-source update support for Google Drive and GitHub Releases&#10;- Added automatic source fallback and optional private-repo token support"
-              className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs leading-relaxed text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            />
-          </div>
-        </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="gh-target-version"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  Release Version (SemVer)
+                </label>
+                <input
+                  id="gh-target-version"
+                  type="text"
+                  value={targetVersion}
+                  onChange={(e) => setTargetVersion(e.target.value)}
+                  placeholder="3.5.1"
+                  className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 tabular-nums focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                />
+                {!versionValid && (
+                  <p className="mt-1 text-[11px] text-red-600">
+                    Use semantic format X.Y.Z (for example, 3.5.1).
+                  </p>
+                )}
+              </div>
 
-        <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
-            <input
-              type="checkbox"
-              checked={publishAsPrerelease}
-              onChange={(e) => setPublishAsPrerelease(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-            />
-            <span>Mark published GitHub Release as pre-release</span>
-          </label>
+              <div>
+                <div className="block text-xs font-semibold text-slate-700">
+                  Release Tag &amp; Primary Asset
+                </div>
+                <div className="mt-1.5 flex min-h-[42px] items-center rounded-lg border border-slate-200 bg-slate-50 px-3 font-mono text-xs text-slate-700 tabular-nums truncate">
+                  {tagPreview} · {primaryZipName}
+                </div>
+              </div>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={handleDownloadBundle}
-              disabled={isBundling || !versionValid}
-              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
-            >
-              {isBundling ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
-              ) : (
-                <Download className="h-3.5 w-3.5 text-slate-600" />
-              )}
-              <span>Download Release Bundle</span>
-            </button>
+            <div>
+              <label
+                htmlFor="gh-release-notes"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                Release Notes (displayed in GitHub Releases &amp; WordPress &ldquo;View details&rdquo;)
+              </label>
+              <textarea
+                id="gh-release-notes"
+                rows={3}
+                value={releaseNotes}
+                onChange={(e) => setReleaseNotes(e.target.value)}
+                onBlur={() => saveRepoSettings({ releaseNotes })}
+                placeholder={`Added dual-source Google Drive and GitHub Releases publishing with SHA-256 package verification and native WordPress ${config.wpTestedUpTo} Plugins page auto-updates.`}
+                className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              />
+            </div>
 
-            <button
-              type="button"
-              onClick={handleOpenPublishConfirm}
-              disabled={isPublishing || !versionValid}
-              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              <span>Publish GitHub Release</span>
-            </button>
-          </div>
-        </div>
-      </section>
+            <div className="space-y-2.5">
+              <label className="flex min-h-[28px] cursor-pointer items-center gap-2.5 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={uploadVersionedArchive}
+                  onChange={(e) => {
+                    setUploadVersionedArchive(e.target.checked);
+                    saveRepoSettings({ githubUploadVersionedArchive: e.target.checked });
+                  }}
+                  className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span>
+                  Also upload versioned archive asset{' '}
+                  <code className="font-mono text-slate-900">{versionedZipName}</code> alongside{' '}
+                  <code className="font-mono text-slate-900">{primaryZipName}</code>
+                </span>
+              </label>
 
-      {/* Latest Published GitHub Release Summary */}
-      {(lastResult || config.updater.lastGithubReleaseTag) && (
-        <section className="rounded-xl border border-slate-200 bg-slate-50/60 p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-              <ShieldCheck className="h-4 w-4 text-emerald-600" />
-              <span>Last Published GitHub Release</span>
-              <span aria-hidden="true" className="text-slate-300">
-                ·
-              </span>
-              <span className="font-mono tabular-nums">
-                {lastResult?.tagName || config.updater.lastGithubReleaseTag}
-              </span>
-              {lastResult && (
-                <>
+              <label className="flex min-h-[28px] cursor-pointer items-center gap-2.5 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={publishAsPrerelease}
+                  onChange={(e) => setPublishAsPrerelease(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span>Mark this GitHub Release as a pre-release</span>
+              </label>
+
+              <label className="flex min-h-[28px] cursor-pointer items-center gap-2.5 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={requireSha256}
+                  onChange={(e) => {
+                    setRequireSha256(e.target.checked);
+                    saveRepoSettings({ requireSha256: e.target.checked });
+                  }}
+                  className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span>Require SHA-256 checksum verification before WordPress installs updates</span>
+              </label>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={handleDownloadBundle}
+                disabled={isBundling || !versionValid}
+                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
+              >
+                {isBundling ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
+                ) : (
+                  <Download className="h-3.5 w-3.5 text-slate-500" />
+                )}
+                <span>Download Release Bundle (.zip)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleOpenPublishConfirm}
+                disabled={isPublishing || !versionValid}
+                className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg px-4 text-xs font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap ${
+                  canPublishDirectly
+                    ? 'bg-blue-600 hover:bg-blue-700'
+                    : 'bg-slate-500 hover:bg-slate-600'
+                }`}
+              >
+                <CloudUpload className="h-3.5 w-3.5" />
+                <span>Publish to GitHub Releases</span>
+              </button>
+            </div>
+          </section>
+
+          {/* Latest Published GitHub Release Summary */}
+          {(lastResult || config.updater.lastGithubReleaseTag) && (
+            <section className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 sm:px-5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                  <span>Last Published Release</span>
                   <span aria-hidden="true" className="text-slate-300">
                     ·
                   </span>
-                  <span className="font-mono font-normal text-slate-600 tabular-nums">
-                    {formatBytes(lastResult.zipSizeBytes)}
+                  <span className="font-mono tabular-nums">
+                    {lastResult?.tagName || config.updater.lastGithubReleaseTag}
                   </span>
-                </>
-              )}
-            </div>
-            {(lastResult?.releaseUrl || config.updater.lastGithubReleaseUrl) && (
-              <a
-                href={lastResult?.releaseUrl || config.updater.lastGithubReleaseUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline whitespace-nowrap"
-              >
-                Open Release <ExternalLink className="h-3.5 w-3.5" />
-              </a>
-            )}
-          </div>
+                  {lastResult && (
+                    <>
+                      <span aria-hidden="true" className="text-slate-300">
+                        ·
+                      </span>
+                      <span className="font-mono font-normal text-slate-600 tabular-nums">
+                        {formatBytes(lastResult.zipSizeBytes)}
+                      </span>
+                    </>
+                  )}
+                </div>
+                {(lastResult?.releaseUrl || config.updater.lastGithubReleaseUrl) && (
+                  <a
+                    href={lastResult?.releaseUrl || config.updater.lastGithubReleaseUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline whitespace-nowrap"
+                  >
+                    Open Release <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                )}
+              </div>
+            </section>
+          )}
+        </div>
 
-          {(lastResult?.sha256 || config.updater.lastGithubSha256) && (
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <code className="min-w-0 flex-1 truncate rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-[11px] text-slate-700">
-                SHA-256: {lastResult?.sha256 || config.updater.lastGithubSha256}
-              </code>
+        {/* Right Column: Embedded GitHub Releases Updater Card */}
+        <aside className="lg:col-span-5">
+          <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+              <h2 className="text-sm font-bold text-slate-900">
+                Embedded GitHub Releases Updater
+              </h2>
+            </div>
+
+            {/* Primary WordPress Update Feed */}
+            <div className="rounded-lg border border-slate-200 bg-slate-50/40 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-900">
+                  Primary WordPress Update Feed
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 whitespace-nowrap">
+                  {parsedRepo ? (
+                    <>
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                      <span className="text-emerald-700">Ready</span>
+                    </>
+                  ) : (
+                    <>
+                      <Clock className="h-3.5 w-3.5 text-slate-400" />
+                      <span>Repository Needed</span>
+                    </>
+                  )}
+                </span>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-medium text-slate-600">
+                  GitHub Releases API Endpoint (HTTPS)
+                </div>
+                <div className="rounded-lg border border-dashed border-slate-300 bg-white px-3.5 py-3 font-mono text-[11px] leading-relaxed text-slate-600 break-all">
+                  {githubApiEndpoint ||
+                    'Enter your GitHub repository (owner/repo) on the left to embed the GitHub Releases feed inside your exported WordPress plugin.'}
+                </div>
+              </div>
+            </div>
+
+            {/* Enable Self-Hosted Plugin Updater Switch Card */}
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-slate-200 bg-white p-4">
+              <div className="min-w-0 space-y-0.5">
+                <div className="text-xs font-semibold text-slate-900">
+                  Enable Self-Hosted Plugin Updater
+                </div>
+                <p className="text-[11px] leading-relaxed text-slate-500">
+                  Embeds <code className="font-mono text-slate-700">Updater</code> with Google Drive &amp; GitHub Releases support.
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={() =>
-                  copyText(
-                    lastResult?.sha256 || config.updater.lastGithubSha256,
-                    'SHA-256 digest',
-                    'sha'
-                  )
-                }
-                className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                role="switch"
+                aria-checked={Boolean(config.updater.enabled)}
+                aria-label="Enable self-hosted plugin updater"
+                onClick={() => {
+                  const nextVal = !config.updater.enabled;
+                  saveRepoSettings({ enabled: nextVal });
+                  onToast(
+                    nextVal
+                      ? 'Self-hosted plugin updater enabled for exported builds.'
+                      : 'Self-hosted plugin updater disabled.'
+                  );
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ${
+                  config.updater.enabled ? 'bg-blue-600' : 'bg-slate-300'
+                }`}
               >
-                {copiedKey === 'sha' ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-600" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5" />
-                )}
-                <span>Copy Hash</span>
+                <span
+                  className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                    config.updater.enabled ? 'translate-x-5.5' : 'translate-x-1'
+                  }`}
+                />
               </button>
             </div>
-          )}
-        </section>
-      )}
+
+            {/* wp-config.php Constants Snippet */}
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-900">
+                  WordPress <code className="font-mono">wp-config.php</code> Constants (Optional)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => copyText(wpConfigSnippet, 'wp-config.php snippet', 'snippet')}
+                  className="inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded px-1.5 text-[11px] font-medium text-blue-700 hover:bg-blue-50 whitespace-nowrap"
+                >
+                  {copiedKey === 'snippet' ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  <span>Copy Snippet</span>
+                </button>
+              </div>
+              <pre className="overflow-x-auto rounded-lg bg-slate-950 p-3.5 font-mono text-[11px] leading-relaxed text-slate-100">
+                <code>{wpConfigSnippet}</code>
+              </pre>
+              <p className="text-[11px] leading-relaxed text-slate-500">
+                Private repositories also support entering a read-only token inside{' '}
+                <strong className="font-semibold text-slate-700">
+                  WP Admin → {config.pluginName} → Updates
+                </strong>
+                . WordPress sends the token only to{' '}
+                <code className="font-mono text-slate-700">api.github.com</code> and never forwards
+                it to CDN download hosts.
+              </p>
+            </div>
+
+            {/* Last SHA-256 Digest */}
+            <div className="space-y-1.5 border-t border-slate-100 pt-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-slate-500">Last SHA-256 Digest</span>
+                {latestShaDigest && (
+                  <button
+                    type="button"
+                    onClick={() => copyText(latestShaDigest, 'SHA-256 digest', 'sha')}
+                    className="inline-flex min-h-[24px] items-center gap-1 rounded px-1.5 text-[11px] font-medium text-blue-700 hover:bg-blue-50 whitespace-nowrap"
+                  >
+                    {copiedKey === 'sha' ? (
+                      <Check className="h-3 w-3 text-emerald-600" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                    <span>Copy</span>
+                  </button>
+                )}
+              </div>
+              <div className="truncate rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 font-mono text-[11px] text-slate-700">
+                {latestShaDigest || 'No release compiled yet'}
+              </div>
+            </div>
+          </section>
+        </aside>
+      </div>
 
       {/* Confirmation & Progress Modal */}
       {confirmOpen && parsedRepo && (
@@ -731,7 +895,8 @@ export const GithubReleasesPanel: React.FC<GithubReleasesPanelProps> = ({
                     <div className="sm:col-span-2">
                       <dt className="text-[11px] font-medium text-slate-500">Assets to Upload</dt>
                       <dd className="mt-0.5 font-mono text-[11px] text-slate-700">
-                        {config.pluginSlug}-pro-v{targetVersion.trim()}.zip ·{' '}
+                        {primaryZipName}
+                        {uploadVersionedArchive ? ` · ${versionedZipName}` : ''} ·{' '}
                         {config.pluginSlug}-update-manifest.json · .sha256
                       </dd>
                     </div>

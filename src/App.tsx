@@ -368,6 +368,7 @@ export default function App() {
                   config={config}
                   onChange={handleConfigChange}
                   onToast={showToast}
+                  onOpenInspector={() => handleSelectNav('package-inspector')}
                 />
               )}
               {activeSection === 'settings' && (
