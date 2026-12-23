@@ -88,7 +88,7 @@ const NAV_ITEMS: Array<{
   { id: 'custom-blocks', label: 'Custom Blocks Pro', breadcrumb: 'Custom Blocks & Meta Fields', icon: Sliders },
   { id: 'code-snippets', label: 'Code Snippets', breadcrumb: 'Flat-File Code Snippets', icon: Code2 },
   { id: 'performance', label: 'Performance', breadcrumb: 'Frontend Speed & Performance', icon: Zap },
-  { id: 'drive-releases', label: 'Drive & Updates', breadcrumb: 'Google Drive Releases & Auto-Updater', icon: CloudUpload },
+  { id: 'drive-releases', label: 'Releases & Updates', breadcrumb: 'Releases & Dual-Source Auto-Updater', icon: CloudUpload },
   { id: 'settings', label: 'Settings & Modules', breadcrumb: 'Settings & Companion Modules', icon: Settings },
   { id: 'package-inspector', label: 'Package Inspector', breadcrumb: 'Package Inspector & Backup', icon: FileCode2 },
 ];

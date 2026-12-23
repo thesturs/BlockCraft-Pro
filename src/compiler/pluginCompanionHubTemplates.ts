@@ -100,11 +100,14 @@ final class CompanionHub {
 				'shortcodeExample'   => '[prosliders alias="hero-slider"]',
 				'repoUrl'            => 'https://github.com/thesturs/ProSliders',
 				'defaultRepoUrl'     => 'https://github.com/thesturs/ProSliders',
-				'manifestUrl'        => 'https://drive.google.com/uc?export=download&id=1bJKODqaKR12VHn0gVY0Cip_2fyMy9ALc',
-				'defaultManifestUrl' => 'https://drive.google.com/uc?export=download&id=1bJKODqaKR12VHn0gVY0Cip_2fyMy9ALc',
-				'enabled'            => true,
-				'autoCheckUpdates'   => true,
-				'knownVersion'       => '1.9.4',
+				'manifestUrl'              => 'https://drive.google.com/uc?export=download&id=1bJKODqaKR12VHn0gVY0Cip_2fyMy9ALc',
+				'defaultManifestUrl'       => 'https://drive.google.com/uc?export=download&id=1bJKODqaKR12VHn0gVY0Cip_2fyMy9ALc',
+				'primarySource'            => 'drive',
+				'autoFallback'             => true,
+				'githubIncludePrereleases' => false,
+				'enabled'                  => true,
+				'autoCheckUpdates'         => true,
+				'knownVersion'             => '1.9.4',
 				'highlights'         => array(
 					'3-pane drag-and-drop slide editor with text, image, button & static overlay layers',
 					'Hero, Carousel, Showcase & dynamic Posts / WooCommerce sliders',
@@ -124,11 +127,14 @@ final class CompanionHub {
 				'shortcodeExample'   => '[formaforge id="1"]',
 				'repoUrl'            => 'https://github.com/thesturs/FormaForge',
 				'defaultRepoUrl'     => 'https://github.com/thesturs/FormaForge',
-				'manifestUrl'        => 'https://drive.google.com/uc?export=download&id=182DMg--XfZbd_HGvK4si-NKSfOLbSbc6',
-				'defaultManifestUrl' => 'https://drive.google.com/uc?export=download&id=182DMg--XfZbd_HGvK4si-NKSfOLbSbc6',
-				'enabled'            => true,
-				'autoCheckUpdates'   => true,
-				'knownVersion'       => '1.13.3',
+				'manifestUrl'              => 'https://drive.google.com/uc?export=download&id=182DMg--XfZbd_HGvK4si-NKSfOLbSbc6',
+				'defaultManifestUrl'       => 'https://drive.google.com/uc?export=download&id=182DMg--XfZbd_HGvK4si-NKSfOLbSbc6',
+				'primarySource'            => 'drive',
+				'autoFallback'             => true,
+				'githubIncludePrereleases' => false,
+				'enabled'                  => true,
+				'autoCheckUpdates'         => true,
+				'knownVersion'             => '1.13.3',
 				'highlights'         => array(
 					'26 field types including Repeater rows, multi-page steps & conditional logic',
 					'Live field calculations, file uploads, 6 preset form themes & floating labels',
@@ -180,12 +186,21 @@ final class CompanionHub {
 				'shortcodeExample'   => (string) ( $def['shortcodeExample'] ?? '' ),
 				'repoUrl'            => esc_url_raw( $raw_repo ),
 				'defaultRepoUrl'     => esc_url_raw( $def_repo ),
-				'manifestUrl'        => Updater::normalize_drive_url( $raw_manifest ),
-				'defaultManifestUrl' => Updater::normalize_drive_url( $def_manifest ),
-				'enabled'            => array_key_exists( 'enabled', $cur ) ? (bool) $cur['enabled'] : ! empty( $def['enabled'] ),
-				'autoCheckUpdates'   => array_key_exists( 'autoCheckUpdates', $cur ) ? (bool) $cur['autoCheckUpdates'] : ! empty( $def['autoCheckUpdates'] ),
-				'knownVersion'       => (string) ( $def['knownVersion'] ?? '' ),
-				'highlights'         => isset( $def['highlights'] ) && is_array( $def['highlights'] ) ? $def['highlights'] : array(),
+				'manifestUrl'              => Updater::normalize_drive_url( $raw_manifest ),
+				'defaultManifestUrl'       => Updater::normalize_drive_url( $def_manifest ),
+				'primarySource'            => ( isset( $cur['primarySource'] ) && in_array( $cur['primarySource'], array( 'drive', 'github' ), true ) )
+					? (string) $cur['primarySource']
+					: ( ( isset( $def['primarySource'] ) && in_array( $def['primarySource'], array( 'drive', 'github' ), true ) ) ? (string) $def['primarySource'] : 'drive' ),
+				'autoFallback'             => array_key_exists( 'autoFallback', $cur )
+					? (bool) $cur['autoFallback']
+					: ( array_key_exists( 'autoFallback', $def ) ? (bool) $def['autoFallback'] : true ),
+				'githubIncludePrereleases' => array_key_exists( 'githubIncludePrereleases', $cur )
+					? (bool) $cur['githubIncludePrereleases']
+					: ! empty( $def['githubIncludePrereleases'] ),
+				'enabled'                  => array_key_exists( 'enabled', $cur ) ? (bool) $cur['enabled'] : ! empty( $def['enabled'] ),
+				'autoCheckUpdates'         => array_key_exists( 'autoCheckUpdates', $cur ) ? (bool) $cur['autoCheckUpdates'] : ! empty( $def['autoCheckUpdates'] ),
+				'knownVersion'             => (string) ( $def['knownVersion'] ?? '' ),
+				'highlights'               => isset( $def['highlights'] ) && is_array( $def['highlights'] ) ? $def['highlights'] : array(),
 			);
 		}
 
@@ -295,34 +310,28 @@ final class CompanionHub {
 	}
 
 	/**
-	 * Fetch and cache a companion module's release manifest from Google Drive.
+	 * Fetch a single companion module's Google Drive manifest JSON.
 	 */
-	private function fetch_manifest( array $mod, bool $force = false ): array {
-		$id           = (string) $mod['id'];
+	private function fetch_drive_manifest_only( array $mod ): array {
 		$manifest_url = Updater::normalize_drive_url( (string) $mod['manifestUrl'] );
-		$cache_key    = $this->transient_prefix . $id;
+		$checked_at   = gmdate( 'c' );
 
 		if ( '' === $manifest_url ) {
 			return array(
 				'ok'      => false,
+				'source'  => 'drive',
 				'error'   => 'No Google Drive release manifest URL configured for this module.',
-				'checked' => '',
+				'checked' => $checked_at,
 			);
 		}
 
 		if ( ! self::is_allowed_release_url( $manifest_url ) ) {
 			return array(
 				'ok'      => false,
+				'source'  => 'drive',
 				'error'   => 'Release manifest URL must use HTTPS on Google Drive or GitHub.',
-				'checked' => gmdate( 'c' ),
+				'checked' => $checked_at,
 			);
-		}
-
-		if ( ! $force ) {
-			$cached = get_site_transient( $cache_key );
-			if ( is_array( $cached ) && isset( $cached['manifest_url'] ) && $cached['manifest_url'] === $manifest_url ) {
-				return $cached;
-			}
 		}
 
 		$response = wp_safe_remote_get(
@@ -331,73 +340,64 @@ final class CompanionHub {
 				'timeout'     => 15,
 				'redirection' => 5,
 				'sslverify'   => true,
-				'headers'     => array(
-					'Accept' => 'application/json',
-				),
+				'headers'     => array( 'Accept' => 'application/json' ),
 			)
 		);
 
-		$checked_at = gmdate( 'c' );
-
 		if ( is_wp_error( $response ) ) {
-			$err = array(
+			return array(
 				'ok'           => false,
+				'source'       => 'drive',
 				'manifest_url' => $manifest_url,
 				'error'        => $response->get_error_message(),
 				'checked'      => $checked_at,
 			);
-			set_site_transient( $cache_key, $err, 3 * MINUTE_IN_SECONDS );
-			return $err;
 		}
 
 		$code = (int) wp_remote_retrieve_response_code( $response );
 		$body = (string) wp_remote_retrieve_body( $response );
 		if ( $code < 200 || $code >= 300 ) {
-			$err = array(
+			return array(
 				'ok'           => false,
+				'source'       => 'drive',
 				'manifest_url' => $manifest_url,
 				'error'        => sprintf( 'Release host returned HTTP %d. Confirm sharing is enabled on the Google Drive manifest.', $code ),
 				'checked'      => $checked_at,
 			);
-			set_site_transient( $cache_key, $err, 3 * MINUTE_IN_SECONDS );
-			return $err;
 		}
 
 		$decoded = json_decode( $body, true );
 		if ( ! is_array( $decoded ) || empty( $decoded['version'] ) || empty( $decoded['download_url'] ) ) {
-			$err = array(
+			return array(
 				'ok'           => false,
+				'source'       => 'drive',
 				'manifest_url' => $manifest_url,
 				'error'        => 'Manifest JSON is missing required version or download_url fields.',
 				'checked'      => $checked_at,
 			);
-			set_site_transient( $cache_key, $err, 3 * MINUTE_IN_SECONDS );
-			return $err;
 		}
 
 		$version      = sanitize_text_field( (string) $decoded['version'] );
 		$download_url = Updater::normalize_drive_url( trim( (string) $decoded['download_url'] ) );
 
 		if ( ! preg_match( '/^\\d+\\.\\d+\\.\\d+(?:-[a-zA-Z0-9.-]+)?$/', $version ) ) {
-			$err = array(
+			return array(
 				'ok'           => false,
+				'source'       => 'drive',
 				'manifest_url' => $manifest_url,
 				'error'        => 'Manifest contains an invalid version string.',
 				'checked'      => $checked_at,
 			);
-			set_site_transient( $cache_key, $err, 3 * MINUTE_IN_SECONDS );
-			return $err;
 		}
 
 		if ( ! self::is_allowed_release_url( $download_url ) ) {
-			$err = array(
+			return array(
 				'ok'           => false,
+				'source'       => 'drive',
 				'manifest_url' => $manifest_url,
 				'error'        => 'Manifest download_url must point to a verified HTTPS Google Drive or GitHub release host.',
 				'checked'      => $checked_at,
 			);
-			set_site_transient( $cache_key, $err, 3 * MINUTE_IN_SECONDS );
-			return $err;
 		}
 
 		$sha256 = isset( $decoded['sha256'] ) ? strtolower( trim( (string) $decoded['sha256'] ) ) : '';
@@ -413,22 +413,140 @@ final class CompanionHub {
 			$changelog = wp_strip_all_tags( $sections['changelog'] );
 		}
 
-		$payload = array(
-			'ok'           => true,
-			'manifest_url' => $manifest_url,
-			'checked'      => $checked_at,
-			'name'         => sanitize_text_field( (string) ( $decoded['name'] ?? $mod['name'] ) ),
-			'version'      => $version,
-			'download_url' => $download_url,
-			'sha256'       => $sha256,
-			'tested'       => sanitize_text_field( (string) ( $decoded['tested'] ?? '' ) ),
-			'requires'     => sanitize_text_field( (string) ( $decoded['requires'] ?? '' ) ),
-			'requires_php' => sanitize_text_field( (string) ( $decoded['requires_php'] ?? '' ) ),
-			'last_updated' => sanitize_text_field( (string) ( $decoded['last_updated'] ?? $checked_at ) ),
-			'changelog'    => $changelog,
+		return array(
+			'ok'            => true,
+			'source'        => 'drive',
+			'sourceUsed'    => 'drive',
+			'release_tag'   => 'v' . $version,
+			'release_url'   => $manifest_url,
+			'manifest_url'  => $manifest_url,
+			'checked'       => $checked_at,
+			'name'          => sanitize_text_field( (string) ( $decoded['name'] ?? $mod['name'] ) ),
+			'version'       => $version,
+			'download_url'  => $download_url,
+			'asset_api_url' => '',
+			'sha256'        => $sha256,
+			'tested'        => sanitize_text_field( (string) ( $decoded['tested'] ?? '' ) ),
+			'requires'      => sanitize_text_field( (string) ( $decoded['requires'] ?? '' ) ),
+			'requires_php'  => sanitize_text_field( (string) ( $decoded['requires_php'] ?? '' ) ),
+			'last_updated'  => sanitize_text_field( (string) ( $decoded['last_updated'] ?? $checked_at ) ),
+			'changelog'     => $changelog,
+		);
+	}
+
+	/**
+	 * Fetch and cache a companion module's release manifest using Primary Source -> Automatic Fallback.
+	 */
+	private function fetch_manifest( array $mod, bool $force = false ): array {
+		$id            = (string) $mod['id'];
+		$manifest_url  = Updater::normalize_drive_url( (string) $mod['manifestUrl'] );
+		$repo_url      = (string) $mod['repoUrl'];
+		$primary       = ( isset( $mod['primarySource'] ) && in_array( $mod['primarySource'], array( 'drive', 'github' ), true ) ) ? (string) $mod['primarySource'] : 'drive';
+		$auto_fallback = array_key_exists( 'autoFallback', $mod ) ? (bool) $mod['autoFallback'] : true;
+		$include_pre   = ! empty( $mod['githubIncludePrereleases'] );
+		$cache_key     = $this->transient_prefix . $id;
+		$token_info    = Updater::get_github_token_info( 'companion' );
+
+		$cache_sig = md5(
+			wp_json_encode(
+				array(
+					$primary,
+					$auto_fallback,
+					$manifest_url,
+					$repo_url,
+					$include_pre,
+					$token_info['source'],
+				)
+			)
 		);
 
-		set_site_transient( $cache_key, $payload, 4 * HOUR_IN_SECONDS );
+		if ( ! $force ) {
+			$cached = get_site_transient( $cache_key );
+			if ( is_array( $cached ) && isset( $cached['cache_sig'] ) && $cached['cache_sig'] === $cache_sig ) {
+				return $cached;
+			}
+		}
+
+		$has_drive  = '' !== $manifest_url;
+		$has_github = null !== Updater::parse_github_repo( $repo_url );
+
+		if ( ! $has_drive && ! $has_github ) {
+			return array(
+				'ok'            => false,
+				'error'         => 'Neither a Google Drive manifest URL nor a GitHub repository URL is configured for this module.',
+				'checked'       => '',
+				'sourceUsed'    => '',
+				'fallbackUsed'  => false,
+				'fallbackError' => '',
+			);
+		}
+
+		$secondary   = 'drive' === $primary ? 'github' : 'drive';
+		$order       = $auto_fallback ? array( $primary, $secondary ) : array( $primary );
+		$first_error = '';
+		$payload     = null;
+
+		foreach ( $order as $index => $source ) {
+			if ( 'drive' === $source && ! $has_drive ) {
+				if ( 0 === $index ) {
+					$first_error = 'Google Drive manifest URL is not configured.';
+				}
+				continue;
+			}
+			if ( 'github' === $source && ! $has_github ) {
+				if ( 0 === $index ) {
+					$first_error = 'GitHub repository URL is not configured.';
+				}
+				continue;
+			}
+
+			$attempt = ( 'github' === $source )
+				? Updater::fetch_github_release_manifest(
+					array(
+						'repo'               => $repo_url,
+						'slug'               => (string) $mod['slug'],
+						'name'               => (string) $mod['name'],
+						'tagPrefix'          => 'v',
+						'includePrereleases' => $include_pre,
+						'assetPattern'       => (string) $mod['slug'],
+						'tokenScope'         => 'companion',
+					)
+				)
+				: $this->fetch_drive_manifest_only( $mod );
+
+			if ( ! empty( $attempt['ok'] ) ) {
+				if ( isset( $attempt['sections']['changelog'] ) && empty( $attempt['changelog'] ) ) {
+					$attempt['changelog'] = wp_strip_all_tags( (string) $attempt['sections']['changelog'] );
+				}
+				$payload                  = $attempt;
+				$payload['sourceUsed']    = $source;
+				$payload['fallbackUsed']  = $index > 0 || '' !== $first_error;
+				$payload['fallbackError'] = $payload['fallbackUsed'] ? $first_error : '';
+				break;
+			}
+
+			if ( '' === $first_error ) {
+				$first_error = isset( $attempt['error'] ) ? (string) $attempt['error'] : 'Source check failed.';
+			}
+			$payload                  = $attempt;
+			$payload['sourceUsed']    = $source;
+			$payload['fallbackUsed']  = $index > 0;
+			$payload['fallbackError'] = $index > 0 ? $first_error : '';
+		}
+
+		if ( ! is_array( $payload ) ) {
+			$payload = array(
+				'ok'            => false,
+				'error'         => '' !== $first_error ? $first_error : 'Unable to reach any configured release source.',
+				'checked'       => gmdate( 'c' ),
+				'sourceUsed'    => '',
+				'fallbackUsed'  => false,
+				'fallbackError' => $first_error,
+			);
+		}
+
+		$payload['cache_sig'] = $cache_sig;
+		set_site_transient( $cache_key, $payload, ! empty( $payload['ok'] ) ? 4 * HOUR_IN_SECONDS : 3 * MINUTE_IN_SECONDS );
 		return $payload;
 	}
 
@@ -1084,31 +1202,39 @@ final class CompanionHub {
 			'shortcodeExample'   => $mod['shortcodeExample'],
 			'repoUrl'            => $mod['repoUrl'],
 			'defaultRepoUrl'     => $mod['defaultRepoUrl'],
-			'manifestUrl'        => $mod['manifestUrl'],
-			'defaultManifestUrl' => $mod['defaultManifestUrl'],
-			'enabled'            => (bool) $mod['enabled'],
-			'autoCheckUpdates'   => (bool) $mod['autoCheckUpdates'],
-			'knownVersion'       => $mod['knownVersion'],
-			'highlights'         => $mod['highlights'],
-			'status'             => $status_code,
-			'installed'          => (bool) $local['installed'],
-			'active'             => (bool) $local['active'],
-			'installedVersion'   => $local['installedVersion'],
-			'remoteOk'           => ! empty( $manifest['ok'] ),
-			'remoteVersion'      => $remote_version,
-			'updateAvailable'    => $update_available,
-			'sha256'             => isset( $manifest['sha256'] ) ? (string) $manifest['sha256'] : '',
-			'tested'             => isset( $manifest['tested'] ) ? (string) $manifest['tested'] : '',
-			'requires'           => isset( $manifest['requires'] ) ? (string) $manifest['requires'] : '',
-			'requiresPhp'        => isset( $manifest['requires_php'] ) ? (string) $manifest['requires_php'] : '',
-			'lastUpdated'        => isset( $manifest['last_updated'] ) ? (string) $manifest['last_updated'] : '',
-			'changelog'          => isset( $manifest['changelog'] ) ? (string) $manifest['changelog'] : '',
-			'checkedAt'          => isset( $manifest['checked'] ) ? (string) $manifest['checked'] : '',
-			'manifestError'      => isset( $manifest['error'] ) ? (string) $manifest['error'] : '',
-			'conflictAudit'      => $audit,
-			'canInstall'         => current_user_can( 'install_plugins' ),
-			'canActivate'        => current_user_can( 'activate_plugins' ),
-			'canUpdate'          => current_user_can( 'update_plugins' ),
+			'manifestUrl'              => $mod['manifestUrl'],
+			'defaultManifestUrl'       => $mod['defaultManifestUrl'],
+			'primarySource'            => (string) ( $mod['primarySource'] ?? 'drive' ),
+			'autoFallback'             => array_key_exists( 'autoFallback', $mod ) ? (bool) $mod['autoFallback'] : true,
+			'githubIncludePrereleases' => ! empty( $mod['githubIncludePrereleases'] ),
+			'enabled'                  => (bool) $mod['enabled'],
+			'autoCheckUpdates'         => (bool) $mod['autoCheckUpdates'],
+			'knownVersion'             => $mod['knownVersion'],
+			'highlights'               => $mod['highlights'],
+			'status'                   => $status_code,
+			'installed'                => (bool) $local['installed'],
+			'active'                   => (bool) $local['active'],
+			'installedVersion'         => $local['installedVersion'],
+			'remoteOk'                 => ! empty( $manifest['ok'] ),
+			'sourceUsed'               => isset( $manifest['sourceUsed'] ) ? (string) $manifest['sourceUsed'] : '',
+			'fallbackUsed'             => ! empty( $manifest['fallbackUsed'] ),
+			'fallbackError'            => isset( $manifest['fallbackError'] ) ? (string) $manifest['fallbackError'] : '',
+			'releaseTag'               => isset( $manifest['release_tag'] ) ? (string) $manifest['release_tag'] : '',
+			'releaseUrl'               => isset( $manifest['release_url'] ) ? (string) $manifest['release_url'] : '',
+			'remoteVersion'            => $remote_version,
+			'updateAvailable'          => $update_available,
+			'sha256'                   => isset( $manifest['sha256'] ) ? (string) $manifest['sha256'] : '',
+			'tested'                   => isset( $manifest['tested'] ) ? (string) $manifest['tested'] : '',
+			'requires'                 => isset( $manifest['requires'] ) ? (string) $manifest['requires'] : '',
+			'requiresPhp'              => isset( $manifest['requires_php'] ) ? (string) $manifest['requires_php'] : '',
+			'lastUpdated'              => isset( $manifest['last_updated'] ) ? (string) $manifest['last_updated'] : '',
+			'changelog'                => isset( $manifest['changelog'] ) ? (string) $manifest['changelog'] : '',
+			'checkedAt'                => isset( $manifest['checked'] ) ? (string) $manifest['checked'] : '',
+			'manifestError'            => isset( $manifest['error'] ) ? (string) $manifest['error'] : '',
+			'conflictAudit'            => $audit,
+			'canInstall'               => current_user_can( 'install_plugins' ),
+			'canActivate'              => current_user_can( 'activate_plugins' ),
+			'canUpdate'                => current_user_can( 'update_plugins' ),
 		);
 	}
 
@@ -1143,7 +1269,12 @@ final class CompanionHub {
 			require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 		}
 
-		$tmp_file = download_url( $download_url, 90 );
+		$token_info    = Updater::get_github_token_info( 'companion' );
+		$asset_api_url = ( isset( $manifest['sourceUsed'] ) && 'github' === $manifest['sourceUsed'] && ! empty( $manifest['asset_api_url'] ) )
+			? (string) $manifest['asset_api_url']
+			: '';
+
+		$tmp_file = Updater::download_release_package( $download_url, $token_info['token'], $asset_api_url, 90 );
 		if ( is_wp_error( $tmp_file ) ) {
 			return new \\WP_Error(
 				'blockcraft_companion_download',
@@ -1163,7 +1294,7 @@ final class CompanionHub {
 			wp_delete_file( $tmp_file );
 			return new \\WP_Error(
 				'blockcraft_companion_invalid_zip',
-				'Google Drive did not return a valid ZIP archive. Verify unlisted read-only sharing on the release ZIP.',
+				'Release host did not return a valid ZIP archive. Verify Google Drive sharing or GitHub Release asset access.',
 				array( 'status' => 422 )
 			);
 		}
@@ -1394,6 +1525,16 @@ final class CompanionHub {
 				'permission_callback' => array( $this, 'can_manage' ),
 			)
 		);
+
+		register_rest_route(
+			'${slug}/v1',
+			'/companions/github-token',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'rest_save_github_token' ),
+				'permission_callback' => array( $this, 'can_manage' ),
+			)
+		);
 	}
 
 	public function can_manage(): bool {
@@ -1418,11 +1559,15 @@ final class CompanionHub {
 		foreach ( $this->get_modules() as $mod ) {
 			$modules[] = $this->build_module_status( $mod, $force );
 		}
+		$token_info = Updater::get_github_token_info( 'companion' );
 		return rest_ensure_response(
 			array(
-				'ok'            => true,
-				'modules'       => $modules,
-				'conflictGuard' => $this->get_guard_settings(),
+				'ok'                  => true,
+				'modules'             => $modules,
+				'conflictGuard'       => $this->get_guard_settings(),
+				'hasGithubToken'      => '' !== $token_info['token'],
+				'githubTokenSource'   => $token_info['source'],
+				'githubTokenConstant' => Updater::COMPANION_TOKEN_CONSTANT,
 			)
 		);
 	}
@@ -1733,6 +1878,22 @@ final class CompanionHub {
 				if ( array_key_exists( 'autoCheckUpdates', $payload ) ) {
 					$item['autoCheckUpdates'] = (bool) $payload['autoCheckUpdates'];
 				}
+				if ( $reset ) {
+					$item['primarySource']            = 'drive';
+					$item['autoFallback']             = true;
+					$item['githubIncludePrereleases'] = false;
+				} else {
+					if ( isset( $payload['primarySource'] ) ) {
+						$src                   = strtolower( trim( (string) $payload['primarySource'] ) );
+						$item['primarySource'] = in_array( $src, array( 'drive', 'github' ), true ) ? $src : 'drive';
+					}
+					if ( array_key_exists( 'autoFallback', $payload ) ) {
+						$item['autoFallback'] = (bool) $payload['autoFallback'];
+					}
+					if ( array_key_exists( 'githubIncludePrereleases', $payload ) ) {
+						$item['githubIncludePrereleases'] = (bool) $payload['githubIncludePrereleases'];
+					}
+				}
 				$item['manifestUrl'] = $manifest_url;
 				$item['repoUrl']     = esc_url_raw( $repo_url );
 			}
@@ -1747,8 +1908,34 @@ final class CompanionHub {
 		return rest_ensure_response(
 			array(
 				'ok'      => true,
-				'message' => $reset ? 'Restored default Google Drive manifest and GitHub repository links.' : 'Saved companion module settings.',
+				'message' => $reset ? 'Restored default Google Drive manifest, GitHub repository, and fallback settings.' : 'Saved companion module settings.',
 				'module'  => $this->build_module_status( $updated_mod ?? $mod, true ),
+			)
+		);
+	}
+
+	public function rest_save_github_token( \\WP_REST_Request $request ) {
+		$payload = $request->get_json_params();
+		if ( ! is_array( $payload ) ) {
+			return new \\WP_Error( 'blockcraft_companion_payload', 'Invalid token request payload.', array( 'status' => 400 ) );
+		}
+		$action = isset( $payload['action'] ) ? sanitize_key( (string) $payload['action'] ) : 'clear';
+		$token  = isset( $payload['token'] ) ? (string) $payload['token'] : '';
+		$result = Updater::update_github_token( 'companion', $action, $token );
+		if ( empty( $result['ok'] ) ) {
+			return new \\WP_Error( 'blockcraft_companion_token', (string) $result['message'], array( 'status' => 400 ) );
+		}
+		foreach ( $this->get_modules() as $mod ) {
+			delete_site_transient( $this->transient_prefix . $mod['id'] );
+		}
+		$token_info = Updater::get_github_token_info( 'companion' );
+		return rest_ensure_response(
+			array(
+				'ok'                  => true,
+				'message'             => (string) $result['message'],
+				'hasGithubToken'      => '' !== $token_info['token'],
+				'githubTokenSource'   => $token_info['source'],
+				'githubTokenConstant' => Updater::COMPANION_TOKEN_CONSTANT,
 			)
 		);
 	}

@@ -646,8 +646,12 @@ export interface PerformanceConfig {
   heartbeatIntervalSec: number;
 }
 
+export type UpdateSource = 'drive' | 'github';
+
 export interface DriveUpdaterConfig {
   enabled: boolean;
+  primarySource: UpdateSource;
+  autoFallback: boolean;
   driveFolderId: string;
   driveFolderName: string;
   manifestFileId: string;
@@ -658,6 +662,14 @@ export interface DriveUpdaterConfig {
   lastPublishedVersion: string;
   lastPublishedAt: string;
   lastPublishedSha256: string;
+  githubRepo: string;
+  githubTagPrefix: string;
+  githubIncludePrereleases: boolean;
+  githubAssetPattern: string;
+  lastGithubReleaseTag: string;
+  lastGithubReleaseUrl: string;
+  lastGithubPublishedAt: string;
+  lastGithubSha256: string;
 }
 
 export interface CompanionModuleConfig {
@@ -674,6 +686,9 @@ export interface CompanionModuleConfig {
   defaultRepoUrl: string;
   manifestUrl: string;
   defaultManifestUrl: string;
+  primarySource: UpdateSource;
+  autoFallback: boolean;
+  githubIncludePrereleases: boolean;
   enabled: boolean;
   autoCheckUpdates: boolean;
   knownVersion: string;

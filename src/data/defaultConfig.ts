@@ -3,27 +3,28 @@ import { ESSENTIAL_BLOCKS_NEW } from './essentialBlocks';
 import { GUTENKIT_BLOCKS } from './gutenkitBlocks';
 import { OTTER_PRO_BLOCKS } from './otterProBlocks';
 
-export const STUDIO_VERSION = '3.4.0';
-export const PLUGIN_VERSION = '3.4.0';
+export const STUDIO_VERSION = '3.5.0';
+export const PLUGIN_VERSION = '3.5.0';
 export const WP_TESTED_UP_TO = '7.2';
 
 /**
- * Clean Production Baseline for BlockCraft Pro Studio v3.4.0 / Plugin v3.4.0.
+ * Clean Production Baseline for BlockCraft Pro Studio v3.5.0 / Plugin v3.5.0.
  * Zero pre-seeded sample items across every module:
  * - All 73 built-in blocks enabled (50 Essential Blocks + 23 unique BlockCraft blocks, zero form/external-API blocks)
+ * - Dual-Source Update Engine: Google Drive + GitHub Releases side by side (primary source + automatic fallback, public repos + optional private-repo token) for BlockCraft Pro and Companion Modules
  * - Universal Theme & Master-Theme Compatibility Engine (FSE/Block themes, Astra, Kadence, GeneratePress, Blocksy, OceanWP, Storefront, Avada, Elementor, Divi, Bricks)
  * - Unified Essential Blocks 3-tab Gutenberg Inspector (General / Style / Advanced), 8 Built-In Visual Themes + Live-Synced Custom Themes, Smart Guard & Force Edge-to-Edge full-width breakout with Boxed vs Full-Bleed inner width, Responsive Desktop/Tablet/Mobile controls & Normal/Hover states
- * - Companion Module Hub + Automated 4-Category Conflict Guard in Settings -> Modules pre-wired for ProSliders & FormaForge Forms via live Google Drive release manifests + GitHub repository links
+ * - Companion Module Hub + Automated 4-Category Conflict Guard in Settings -> Modules pre-wired for ProSliders & FormaForge Forms via live Google Drive manifests + GitHub Releases
  * - Universal Visibility Conditions & Animations registered server-side across ALL Gutenberg blocks (zero ServerSideRender schema conflicts)
  * - All WordPress core blocks, embed variations, and core patterns untouched (enabled: true)
  * - Responsive Mega Menu disabled by default (uses active theme nav until activated; 6 Style Presets ready)
  * - Performance: safe core speed wins ON, aggressive toggles OFF, empty hint lists
- * - Google Drive Auto-Updater: clean slate (connect Google Drive folder to enable remote updates)
+ * - Updates & Releases: clean slate (connect Google Drive folder and/or GitHub repository to enable remote updates)
  * - Zero sample tokens, styles, custom themes, conditions, overlays, patterns, assets, custom blocks,
  *   post meta field groups, flat-file snippets, animation presets, or mega menus.
  */
 export const DEFAULT_CONFIG: StudioConfig = {
-  schemaVersion: 16,
+  schemaVersion: 17,
   studioVersion: STUDIO_VERSION,
   pluginVersion: PLUGIN_VERSION,
   pluginName: 'BlockCraft Pro',
@@ -315,6 +316,8 @@ export const DEFAULT_CONFIG: StudioConfig = {
   },
   updater: {
     enabled: false,
+    primarySource: 'drive',
+    autoFallback: true,
     driveFolderId: '',
     driveFolderName: '',
     manifestFileId: '',
@@ -325,6 +328,14 @@ export const DEFAULT_CONFIG: StudioConfig = {
     lastPublishedVersion: '',
     lastPublishedAt: '',
     lastPublishedSha256: '',
+    githubRepo: '',
+    githubTagPrefix: 'v',
+    githubIncludePrereleases: false,
+    githubAssetPattern: '',
+    lastGithubReleaseTag: '',
+    lastGithubReleaseUrl: '',
+    lastGithubPublishedAt: '',
+    lastGithubSha256: '',
   },
   companionModules: [
     {
@@ -334,7 +345,7 @@ export const DEFAULT_CONFIG: StudioConfig = {
       name: 'ProSliders',
       tagline: 'Visual drag-and-drop Hero, Carousel, Showcase & Dynamic WP/WooCommerce Slider Builder',
       description:
-        'Manage ProSliders as a standalone companion plugin directly from Settings -> Modules. Install, activate/deactivate, and update directly from your Google Drive release manifest with SHA-256 verification.',
+        'Manage ProSliders as a standalone companion plugin directly from Settings -> Modules. Install, activate/deactivate, and update from Google Drive or GitHub Releases with SHA-256 verification and automatic fallback.',
       adminPageSlug: 'prosliders',
       blockSlug: 'prosliders/slider',
       shortcodeExample: '[prosliders alias="hero-slider"]',
@@ -342,6 +353,9 @@ export const DEFAULT_CONFIG: StudioConfig = {
       defaultRepoUrl: 'https://github.com/thesturs/ProSliders',
       manifestUrl: 'https://drive.google.com/uc?export=download&id=1bJKODqaKR12VHn0gVY0Cip_2fyMy9ALc',
       defaultManifestUrl: 'https://drive.google.com/uc?export=download&id=1bJKODqaKR12VHn0gVY0Cip_2fyMy9ALc',
+      primarySource: 'drive',
+      autoFallback: true,
+      githubIncludePrereleases: false,
       enabled: true,
       autoCheckUpdates: true,
       knownVersion: '1.9.4',
@@ -359,7 +373,7 @@ export const DEFAULT_CONFIG: StudioConfig = {
       name: 'FormaForge Forms',
       tagline: 'Multi-step WordPress Form Builder with Conditional Logic, Calculations & Entries Ledger',
       description:
-        'Manage FormaForge Forms as a standalone companion plugin directly from Settings -> Modules. Install, activate/deactivate, and update directly from your Google Drive release manifest with SHA-256 verification.',
+        'Manage FormaForge Forms as a standalone companion plugin directly from Settings -> Modules. Install, activate/deactivate, and update from Google Drive or GitHub Releases with SHA-256 verification and automatic fallback.',
       adminPageSlug: 'formaforge',
       blockSlug: 'formaforge/form',
       shortcodeExample: '[formaforge id="1"]',
@@ -367,6 +381,9 @@ export const DEFAULT_CONFIG: StudioConfig = {
       defaultRepoUrl: 'https://github.com/thesturs/FormaForge',
       manifestUrl: 'https://drive.google.com/uc?export=download&id=182DMg--XfZbd_HGvK4si-NKSfOLbSbc6',
       defaultManifestUrl: 'https://drive.google.com/uc?export=download&id=182DMg--XfZbd_HGvK4si-NKSfOLbSbc6',
+      primarySource: 'drive',
+      autoFallback: true,
+      githubIncludePrereleases: false,
       enabled: true,
       autoCheckUpdates: true,
       knownVersion: '1.13.3',

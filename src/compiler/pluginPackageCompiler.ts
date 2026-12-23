@@ -2127,6 +2127,12 @@ ${enabledBlocks}
 
 == Changelog ==
 
+= 3.5.0 =
+* Dual-Source Update Engine (Google Drive & GitHub Releases): Added GitHub Releases API v3 alongside Google Drive for both BlockCraft Pro's self-updater (includes/class-updater.php) and the Companion Module Hub (ProSliders and FormaForge Forms in includes/class-companion-hub.php).
+* Primary Source & Automatic Fallback: Choose Google Drive or GitHub Releases as the primary source per plugin, with optional automatic fallback to the secondary source when the primary source is unavailable or rate-limited. Update checks and WP Admin notices display which source answered and whether fallback triggered.
+* Public Repositories & Optional Private-Repo Tokens: Public GitHub repositories work with zero tokens. Optional private-repo tokens are supported via wp-config.php constants (recommended) or masked non-autoloaded WordPress options (never echoed to the browser, and Authorization headers are stripped on cross-host CDN redirects).
+* Studio Release Bundle & Direct Publishing: Added a GitHub Releases tab in Studio with repository verification, pre-release support, downloadable release bundles (ZIP + update manifest JSON + .sha256), and direct GitHub Release publishing using a session-only token held strictly in memory.
+
 = 3.4.0 =
 * Universal Theme & Master-Theme Compatibility Engine: Hardened all 73 built-in blocks, Custom Blocks, and Mega Menus for Block/FSE themes (TT4, TT5, Ollie, Frost), Master Classic themes (Astra, Kadence, GeneratePress, Blocksy), Classic/WooCommerce themes (OceanWP, Storefront, Avada), and Page Builders (Elementor, Divi, Bricks).
 * Scoped CSS Theme Shield (Priority 25): Added assets/css/blockcraft-theme-shield.css bridging theme.json and Master palette variables while protecting buttons, tabs, accordions, lists, images, and tables from aggressive theme resets. Includes Balanced (default) vs. Strict Isolation modes configurable in Settings -> Modules.

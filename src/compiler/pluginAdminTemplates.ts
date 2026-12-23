@@ -1425,6 +1425,8 @@ export function generateAdminJs(config: StudioConfig): string {
     if (!Array.isArray(s.performance.preloadImages)) s.performance.preloadImages = [];
     s.updater = Object.assign({
       enabled: false,
+      primarySource: 'drive',
+      autoFallback: true,
       driveFolderId: '',
       driveFolderName: '',
       manifestFileId: '',
@@ -1435,6 +1437,14 @@ export function generateAdminJs(config: StudioConfig): string {
       lastPublishedVersion: '',
       lastPublishedAt: '',
       lastPublishedSha256: '',
+      githubRepo: '',
+      githubTagPrefix: 'v',
+      githubIncludePrereleases: false,
+      githubAssetPattern: '',
+      lastGithubReleaseTag: '',
+      lastGithubReleaseUrl: '',
+      lastGithubPublishedAt: '',
+      lastGithubSha256: '',
     }, s.updater || {});
     s.companionModules = Array.isArray(s.companionModules) ? s.companionModules : [];
     s.themeCompat = Object.assign({
@@ -1514,7 +1524,19 @@ export function generateAdminJs(config: StudioConfig): string {
     var companionEditId = _companionEditId[0];
     var setCompanionEditId = _companionEditId[1];
 
-    var _companionDraft = useState({ manifestUrl: '', repoUrl: '', autoCheckUpdates: true, enabled: true });
+    var _updaterTokenDraft = useState('');
+    var updaterTokenDraft = _updaterTokenDraft[0];
+    var setUpdaterTokenDraft = _updaterTokenDraft[1];
+
+    var _companionTokenDraft = useState('');
+    var companionTokenDraft = _companionTokenDraft[0];
+    var setCompanionTokenDraft = _companionTokenDraft[1];
+
+    var _companionTokenInfo = useState({ hasToken: false, source: 'none', constant: 'BLOCKCRAFT_COMPANION_GITHUB_TOKEN' });
+    var companionTokenInfo = _companionTokenInfo[0];
+    var setCompanionTokenInfo = _companionTokenInfo[1];
+
+    var _companionDraft = useState({ manifestUrl: '', repoUrl: '', primarySource: 'drive', autoFallback: true, githubIncludePrereleases: false, autoCheckUpdates: true, enabled: true });
     var companionDraft = _companionDraft[0];
     var setCompanionDraft = _companionDraft[1];
 
@@ -5323,10 +5345,52 @@ export function generateAdminJs(config: StudioConfig): string {
         });
     }, [activeTab]);
 
+    function saveUpdaterSettings(tokenAction) {
+      setUpdaterBusy(true);
+      var upd = config.updater || {};
+      var payload = {
+        enabled: Boolean(upd.enabled),
+        primarySource: upd.primarySource === 'github' ? 'github' : 'drive',
+        autoFallback: upd.autoFallback !== false,
+        manifestUrl: upd.manifestUrl || '',
+        githubRepo: upd.githubRepo || '',
+        githubTagPrefix: upd.githubTagPrefix || 'v',
+        githubIncludePrereleases: Boolean(upd.githubIncludePrereleases),
+        githubAssetPattern: upd.githubAssetPattern || '',
+        githubTokenAction: tokenAction || 'keep',
+        githubToken: tokenAction === 'set' ? updaterTokenDraft : '',
+      };
+      return apiRequest('/updater/settings', 'POST', payload)
+        .then(function (data) {
+          setUpdaterStatus(data);
+          setUpdaterTokenDraft('');
+          setIsDirty(false);
+          setNotice({ type: 'success', text: (data && data.message) || 'Saved dual-source updater settings.' });
+          return data;
+        })
+        .catch(function (err) {
+          setNotice({ type: 'error', text: err.message || 'Could not save updater settings.' });
+        })
+        .finally(function () {
+          setUpdaterBusy(false);
+        });
+    }
+
     function handleCheckUpdatesNow() {
       setUpdaterBusy(true);
-      var savePromise = isDirty ? apiRequest('/settings', 'POST', { settings: config }).then(function (res) {
-        if (res && res.settings) setConfigState(normalizeSettings(res.settings));
+      var upd = config.updater || {};
+      var savePromise = isDirty ? apiRequest('/updater/settings', 'POST', {
+        enabled: Boolean(upd.enabled),
+        primarySource: upd.primarySource === 'github' ? 'github' : 'drive',
+        autoFallback: upd.autoFallback !== false,
+        manifestUrl: upd.manifestUrl || '',
+        githubRepo: upd.githubRepo || '',
+        githubTagPrefix: upd.githubTagPrefix || 'v',
+        githubIncludePrereleases: Boolean(upd.githubIncludePrereleases),
+        githubAssetPattern: upd.githubAssetPattern || '',
+        githubTokenAction: 'keep',
+      }).then(function (res) {
+        if (res) setUpdaterStatus(res);
         setIsDirty(false);
       }) : Promise.resolve();
 
@@ -5334,10 +5398,12 @@ export function generateAdminJs(config: StudioConfig): string {
         .then(function () { return apiRequest('/updater/check', 'POST'); })
         .then(function (data) {
           setUpdaterStatus(data);
+          var srcLabel = data && data.sourceUsed === 'github' ? 'GitHub Releases' : 'Google Drive';
+          var fbNote = data && data.fallbackUsed ? ' (via automatic fallback)' : '';
           if (data && data.updateAvailable) {
-            setNotice({ type: 'success', text: 'Update available: v' + data.remoteVersion + '. Visit the WordPress Plugins page to update now.' });
+            setNotice({ type: 'success', text: 'Update available: v' + data.remoteVersion + ' via ' + srcLabel + fbNote + '. Visit the WordPress Plugins page to update now.' });
           } else if (data && data.ok) {
-            setNotice({ type: 'success', text: 'Up to date (v' + (data.installedVersion || boot.version) + ').' });
+            setNotice({ type: 'success', text: 'Up to date (v' + (data.installedVersion || boot.version) + ') — verified via ' + srcLabel + fbNote + '.' });
           } else if (data && data.error) {
             setNotice({ type: 'error', text: data.error });
           }
@@ -5377,6 +5443,10 @@ export function generateAdminJs(config: StudioConfig): string {
     function renderUpdates() {
       var upd = config.updater || {};
       var st = updaterStatus || {};
+      var srcLabel = st.sourceUsed === 'github' ? 'GitHub Releases' : (st.sourceUsed === 'drive' ? 'Google Drive' : '');
+      var tokenLocked = st.githubTokenSource === 'constant';
+      var hasToken = Boolean(st.hasGithubToken);
+
       function patchUpd(patch) {
         updateConfig(function (prev) {
           var next = deepClone(prev);
@@ -5395,16 +5465,22 @@ export function generateAdminJs(config: StudioConfig): string {
       return el('div', { className: 'bc-card' },
         el('div', { className: 'bc-card-header' },
           el('div', null,
-            el('h2', { className: 'bc-card-title' }, 'Google Drive Auto-Updater'),
-            el('p', { className: 'bc-card-sub' }, 'Receive SHA-256 verified plugin updates published from BlockCraft Pro Studio right on your WordPress Plugins page—complete with a Check for updates link on the plugin row and native Auto-Updates support.')
+            el('h2', { className: 'bc-card-title' }, 'Dual-Source Auto-Updater (Google Drive & GitHub Releases)'),
+            el('p', { className: 'bc-card-sub' }, 'Receive SHA-256 verified plugin updates from Google Drive, GitHub Releases (public or private repos), or both with automatic fallback.')
           ),
           el('div', { className: 'bc-row' },
+            el('button', {
+              type: 'button',
+              className: 'bc-btn bc-btn-sm',
+              disabled: updaterBusy,
+              onClick: function () { saveUpdaterSettings('keep'); },
+            }, 'Save Updater Settings'),
             el('button', {
               type: 'button',
               className: 'bc-btn bc-btn-primary bc-btn-sm',
               disabled: updaterBusy,
               onClick: handleCheckUpdatesNow,
-            }, updaterBusy ? 'Checking Drive…' : 'Check for Updates Now'),
+            }, updaterBusy ? 'Checking…' : 'Check for Updates Now'),
             st.pluginsPageUrl && el('a', {
               href: st.pluginsPageUrl,
               className: 'bc-btn bc-btn-sm',
@@ -5418,10 +5494,11 @@ export function generateAdminJs(config: StudioConfig): string {
             el('div', { className: 'bc-mono', style: { fontSize: '18px', fontWeight: 700 } }, 'v' + (st.installedVersion || boot.version || '${config.pluginVersion}'))
           ),
           el('div', { className: 'bc-subbox' },
-            el('div', { style: { fontSize: '11px', color: '#64748b', marginBottom: '4px' } }, 'Latest on Google Drive'),
+            el('div', { style: { fontSize: '11px', color: '#64748b', marginBottom: '4px' } }, srcLabel ? ('Latest via ' + srcLabel) : 'Latest Available'),
             el('div', { className: 'bc-mono', style: { fontSize: '18px', fontWeight: 700, color: st.updateAvailable ? '#d97706' : '#0f172a' } },
               st.remoteVersion ? ('v' + st.remoteVersion + (st.updateAvailable ? ' (Update ready)' : ' (Up to date)')) : 'Not checked yet'
-            )
+            ),
+            st.fallbackUsed && el('div', { style: { fontSize: '11px', color: '#b45309', marginTop: '4px' } }, 'Automatic fallback used')
           ),
           el('div', { className: 'bc-subbox' },
             el('div', { style: { fontSize: '11px', color: '#64748b', marginBottom: '4px' } }, 'WP Plugins Auto-Updates'),
@@ -5431,39 +5508,146 @@ export function generateAdminJs(config: StudioConfig): string {
           )
         ),
 
+        st.fallbackUsed && st.fallbackError && el('div', { className: 'bc-banner is-warning', style: { marginBottom: '14px' } },
+          el('span', null, 'Primary source failed (' + st.fallbackError + ') — fell back cleanly to ' + (srcLabel || 'secondary source') + '.')
+        ),
+
         st.error && el('div', { className: 'bc-banner is-error', style: { marginBottom: '14px' } },
           el('span', null, st.error)
         ),
 
         el('div', { className: 'bc-subbox', style: { marginBottom: '14px' } },
-          el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' } },
+          el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', gap: '12px', flexWrap: 'wrap' } },
             el('div', null,
-              el('strong', null, 'Enable Google Drive Update Checks'),
-              el('div', { style: { fontSize: '12px', color: '#64748b' } }, 'Checks the Drive update manifest every 6 hours in wp-admin/cron (zero frontend overhead).')
+              el('strong', null, 'Enable Automatic Update Checks'),
+              el('div', { style: { fontSize: '12px', color: '#64748b' } }, 'Checks your primary source (and optional fallback) every 6 hours in wp-admin/cron.')
             ),
             el(ToggleBtn, {
               checked: Boolean(upd.enabled),
               onChange: function (v) { patchUpd({ enabled: v }); },
             })
           ),
-          el('div', { className: 'bc-field' },
-            el('label', null, 'Google Drive Update Manifest URL (auto-filled on publish; standard Drive share links auto-convert)'),
-            el('input', {
-              type: 'url',
-              className: 'bc-input bc-mono',
-              placeholder: 'https://drive.google.com/uc?export=download&id=...',
-              value: upd.manifestUrl || '',
-              onChange: function (e) { handleManifestInput(e.target.value); },
-              onBlur: function (e) { handleManifestInput(e.target.value); },
-            })
+
+          el('div', { className: 'bc-grid-2', style: { gap: '12px', alignItems: 'end' } },
+            el('div', { className: 'bc-field' },
+              el('label', null, 'Primary Update Source'),
+              el('select', {
+                className: 'bc-input',
+                value: upd.primarySource === 'github' ? 'github' : 'drive',
+                onChange: function (e) { patchUpd({ primarySource: e.target.value === 'github' ? 'github' : 'drive' }); },
+              },
+                el('option', { value: 'drive' }, 'Google Drive (Manifest + ZIP)'),
+                el('option', { value: 'github' }, 'GitHub Releases (API + Assets)')
+              )
+            ),
+            el('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px', minHeight: '38px', fontSize: '12px', fontWeight: 600, color: '#334155', cursor: 'pointer' } },
+              el('input', {
+                type: 'checkbox',
+                checked: upd.autoFallback !== false,
+                onChange: function (e) { patchUpd({ autoFallback: e.target.checked }); },
+              }),
+              'Automatic fallback to secondary source when primary fails'
+            )
+          )
+        ),
+
+        el('div', { className: 'bc-grid-2', style: { gap: '14px', marginBottom: '14px' } },
+          el('div', { className: 'bc-subbox' },
+            el('strong', { style: { display: 'block', marginBottom: '8px' } }, 'Google Drive Source'),
+            el('div', { className: 'bc-field' },
+              el('label', null, 'Update Manifest URL (share links auto-convert)'),
+              el('input', {
+                type: 'url',
+                className: 'bc-input bc-mono',
+                placeholder: 'https://drive.google.com/uc?export=download&id=...',
+                value: upd.manifestUrl || '',
+                onChange: function (e) { handleManifestInput(e.target.value); },
+                onBlur: function (e) { handleManifestInput(e.target.value); },
+              })
+            )
           ),
-          st.sha256 && el('div', { style: { fontSize: '11px', color: '#475569', marginTop: '8px' } },
+
+          el('div', { className: 'bc-subbox' },
+            el('strong', { style: { display: 'block', marginBottom: '8px' } }, 'GitHub Releases Source'),
+            el('div', { className: 'bc-field', style: { marginBottom: '10px' } },
+              el('label', null, 'Repository (owner/repo or https://github.com/owner/repo)'),
+              el('input', {
+                type: 'text',
+                className: 'bc-input bc-mono',
+                placeholder: 'owner/repo',
+                value: upd.githubRepo || '',
+                onChange: function (e) { patchUpd({ githubRepo: e.target.value }); },
+              })
+            ),
+            el('div', { className: 'bc-grid-2', style: { gap: '10px', marginBottom: '10px' } },
+              el('div', { className: 'bc-field' },
+                el('label', null, 'Tag Prefix'),
+                el('input', {
+                  type: 'text',
+                  className: 'bc-input bc-mono',
+                  placeholder: 'v',
+                  value: upd.githubTagPrefix || 'v',
+                  onChange: function (e) { patchUpd({ githubTagPrefix: e.target.value }); },
+                })
+              ),
+              el('div', { className: 'bc-field' },
+                el('label', null, 'ZIP Asset Filter (optional)'),
+                el('input', {
+                  type: 'text',
+                  className: 'bc-input bc-mono',
+                  placeholder: '${config.pluginSlug}-pro',
+                  value: upd.githubAssetPattern || '',
+                  onChange: function (e) { patchUpd({ githubAssetPattern: e.target.value }); },
+                })
+              )
+            ),
+            el('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#334155', cursor: 'pointer', marginBottom: '10px' } },
+              el('input', {
+                type: 'checkbox',
+                checked: Boolean(upd.githubIncludePrereleases),
+                onChange: function (e) { patchUpd({ githubIncludePrereleases: e.target.checked }); },
+              }),
+              'Include GitHub pre-releases'
+            ),
+            el('div', { className: 'bc-field', style: { borderTop: '1px solid #e2e8f0', paddingTop: '10px' } },
+              el('label', null, 'Optional GitHub Token (private repos only · ' + (tokenLocked ? ('Locked via ' + (st.githubTokenConstant || 'wp-config.php')) : (hasToken ? 'Saved (masked)' : 'Not set — public mode')) + ')'),
+              !tokenLocked && el('div', { style: { display: 'flex', gap: '8px', marginTop: '4px', flexWrap: 'wrap' } },
+                el('input', {
+                  type: 'password',
+                  className: 'bc-input bc-mono',
+                  style: { flex: '1 1 200px' },
+                  autoComplete: 'new-password',
+                  placeholder: hasToken ? 'Enter new token to replace…' : 'github_pat_...',
+                  value: updaterTokenDraft,
+                  onChange: function (e) { setUpdaterTokenDraft(e.target.value); },
+                }),
+                el('button', {
+                  type: 'button',
+                  className: 'bc-btn bc-btn-sm',
+                  disabled: updaterBusy || !updaterTokenDraft.trim(),
+                  onClick: function () { saveUpdaterSettings('set'); },
+                }, 'Save Token'),
+                hasToken && el('button', {
+                  type: 'button',
+                  className: 'bc-btn bc-btn-sm',
+                  disabled: updaterBusy,
+                  onClick: function () { saveUpdaterSettings('clear'); },
+                }, 'Clear Token')
+              )
+            )
+          )
+        ),
+
+        (st.sha256 || st.checkedAt || st.releaseTag) && el('div', { className: 'bc-subbox', style: { fontSize: '11px', color: '#475569' } },
+          st.releaseTag && el('div', { style: { marginBottom: '4px' } },
+            'Release tag: ', el('code', { className: 'bc-mono' }, st.releaseTag),
+            st.releaseUrl ? el('a', { href: st.releaseUrl, target: '_blank', rel: 'noopener noreferrer', style: { marginLeft: '8px' } }, 'View Release') : null
+          ),
+          st.sha256 && el('div', { style: { marginBottom: '4px' } },
             el('span', null, 'Verified SHA-256: '),
             el('code', { className: 'bc-mono' }, st.sha256)
           ),
-          st.checkedAt && el('div', { style: { fontSize: '11px', color: '#64748b', marginTop: '4px' } },
-            'Last checked: ' + st.checkedAt
-          )
+          st.checkedAt && el('div', { style: { color: '#64748b' } }, 'Last checked: ' + st.checkedAt)
         )
       );
     }
@@ -5480,6 +5664,13 @@ export function generateAdminJs(config: StudioConfig): string {
           }
           if (data && data.conflictGuard) {
             setGuardPolicy(data.conflictGuard);
+          }
+          if (data) {
+            setCompanionTokenInfo({
+              hasToken: Boolean(data.hasGithubToken),
+              source: data.githubTokenSource || 'none',
+              constant: data.githubTokenConstant || 'BLOCKCRAFT_COMPANION_GITHUB_TOKEN',
+            });
           }
         })
         .catch(function (err) {
@@ -5584,6 +5775,29 @@ export function generateAdminJs(config: StudioConfig): string {
         });
     }
 
+    function saveCompanionGithubToken(action) {
+      setCompanionAuditBusy(true);
+      apiRequest('/companions/github-token', 'POST', {
+        action: action,
+        token: action === 'set' ? companionTokenDraft : '',
+      })
+        .then(function (res) {
+          setCompanionTokenDraft('');
+          setCompanionTokenInfo({
+            hasToken: Boolean(res && res.hasGithubToken),
+            source: (res && res.githubTokenSource) || 'none',
+            constant: (res && res.githubTokenConstant) || 'BLOCKCRAFT_COMPANION_GITHUB_TOKEN',
+          });
+          showNotice('success', (res && res.message) || 'Updated Companion GitHub token.');
+        })
+        .catch(function (err) {
+          showNotice('error', err.message || 'Could not update Companion GitHub token.');
+        })
+        .finally(function () {
+          setCompanionAuditBusy(false);
+        });
+    }
+
     function openCompanionEditor(mod) {
       if (companionEditId === mod.id) {
         setCompanionEditId('');
@@ -5593,6 +5807,9 @@ export function generateAdminJs(config: StudioConfig): string {
       setCompanionDraft({
         manifestUrl: mod.manifestUrl || mod.defaultManifestUrl || '',
         repoUrl: mod.repoUrl || mod.defaultRepoUrl || '',
+        primarySource: mod.primarySource === 'github' ? 'github' : 'drive',
+        autoFallback: mod.autoFallback !== false,
+        githubIncludePrereleases: Boolean(mod.githubIncludePrereleases),
         autoCheckUpdates: mod.autoCheckUpdates !== false,
         enabled: mod.enabled !== false,
       });
@@ -5698,6 +5915,44 @@ export function generateAdminJs(config: StudioConfig): string {
                 item[1]
               );
             })
+          )
+        ),
+
+        el('div', { className: 'bc-subbox', style: { marginBottom: '16px' } },
+          el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' } },
+            el('div', null,
+              el('strong', { style: { fontSize: '12px', color: '#0f172a' } }, 'Optional GitHub Token for Private Companion Repos'),
+              el('div', { style: { fontSize: '11px', color: '#64748b' } },
+                companionTokenInfo.source === 'constant'
+                  ? ('Locked by wp-config.php constant ' + companionTokenInfo.constant + '.')
+                  : (companionTokenInfo.hasToken
+                    ? 'Saved securely (non-autoloaded, masked on read). Public repos work with zero token.'
+                    : 'Public repos (ProSliders, FormaForge) work with zero token. Add one only for private repos or higher rate limits.')
+              )
+            ),
+            companionTokenInfo.source !== 'constant' && el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+              el('input', {
+                type: 'password',
+                className: 'bc-input bc-mono',
+                style: { minWidth: '210px' },
+                autoComplete: 'new-password',
+                placeholder: companionTokenInfo.hasToken ? 'Replace token…' : 'github_pat_...',
+                value: companionTokenDraft,
+                onChange: function (e) { setCompanionTokenDraft(e.target.value); },
+              }),
+              el('button', {
+                type: 'button',
+                className: 'bc-btn bc-btn-sm',
+                disabled: companionAuditBusy || !companionTokenDraft.trim(),
+                onClick: function () { saveCompanionGithubToken('set'); },
+              }, 'Save Token'),
+              companionTokenInfo.hasToken && el('button', {
+                type: 'button',
+                className: 'bc-btn bc-btn-sm',
+                disabled: companionAuditBusy,
+                onClick: function () { saveCompanionGithubToken('clear'); },
+              }, 'Clear')
+            )
           )
         ),
 
@@ -5960,6 +6215,49 @@ export function generateAdminJs(config: StudioConfig): string {
                 ),
 
                 isEditing && el('div', { style: { padding: '12px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '10px' } },
+                  el('div', { style: { fontSize: '11px', color: '#475569' } },
+                    'Active check source: ',
+                    el('strong', null, mod.sourceUsed === 'github' ? 'GitHub Releases' : (mod.sourceUsed === 'drive' ? 'Google Drive' : 'Not checked')),
+                    mod.releaseTag ? (' · ' + mod.releaseTag) : '',
+                    mod.fallbackUsed ? ' · Fallback used' : ''
+                  ),
+                  el('div', { className: 'bc-grid-2', style: { gap: '10px', alignItems: 'end' } },
+                    el('div', { className: 'bc-field' },
+                      el('label', null, 'Primary Update Source'),
+                      el('select', {
+                        className: 'bc-input',
+                        value: companionDraft.primarySource === 'github' ? 'github' : 'drive',
+                        onChange: function (e) {
+                          setCompanionDraft(Object.assign({}, companionDraft, { primarySource: e.target.value === 'github' ? 'github' : 'drive' }));
+                        },
+                      },
+                        el('option', { value: 'drive' }, 'Google Drive'),
+                        el('option', { value: 'github' }, 'GitHub Releases')
+                      )
+                    ),
+                    el('div', { style: { display: 'flex', gap: '12px', flexWrap: 'wrap', paddingBottom: '6px' } },
+                      el('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px' } },
+                        el('input', {
+                          type: 'checkbox',
+                          checked: companionDraft.autoFallback !== false,
+                          onChange: function (e) {
+                            setCompanionDraft(Object.assign({}, companionDraft, { autoFallback: e.target.checked }));
+                          },
+                        }),
+                        'Auto-fallback'
+                      ),
+                      el('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px' } },
+                        el('input', {
+                          type: 'checkbox',
+                          checked: Boolean(companionDraft.githubIncludePrereleases),
+                          onChange: function (e) {
+                            setCompanionDraft(Object.assign({}, companionDraft, { githubIncludePrereleases: e.target.checked }));
+                          },
+                        }),
+                        'Pre-releases'
+                      )
+                    )
+                  ),
                   el('div', { className: 'bc-field' },
                     el('label', null, 'Google Drive Release Manifest URL (share links auto-convert)'),
                     el('input', {
@@ -5992,7 +6290,7 @@ export function generateAdminJs(config: StudioConfig): string {
                           setCompanionDraft(Object.assign({}, companionDraft, { autoCheckUpdates: e.target.checked }));
                         },
                       }),
-                      'Auto-check Drive manifest on page load'
+                      'Auto-check release sources on page load'
                     ),
                     el('div', { style: { display: 'flex', gap: '8px' } },
                       el('button', {
@@ -6000,7 +6298,7 @@ export function generateAdminJs(config: StudioConfig): string {
                         className: 'bc-btn bc-btn-sm',
                         disabled: isBusy,
                         onClick: function () {
-                          runCompanionAction(mod.id, 'settings', { resetDefault: true }, 'Restored default Google Drive manifest and GitHub link.');
+                          runCompanionAction(mod.id, 'settings', { resetDefault: true }, 'Restored default Google Drive manifest, GitHub repository, and fallback settings.');
                           setCompanionEditId('');
                         },
                       }, 'Reset Default'),

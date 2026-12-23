@@ -22,7 +22,8 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { StudioConfig } from '../types/plugin';
+import { StudioConfig, UpdateSource } from '../types/plugin';
+import { GithubReleasesPanel } from './GithubReleasesPanel';
 import {
   initGoogleAuth,
   invalidateGoogleAccessToken,
@@ -97,6 +98,9 @@ export const DriveReleasesView: React.FC<DriveReleasesViewProps> = ({
   onChange,
   onToast,
 }) => {
+  const [activeChannel, setActiveChannel] = useState<UpdateSource>(
+    config.updater.primarySource === 'github' ? 'github' : 'drive'
+  );
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [needsAuth, setNeedsAuth] = useState(true);
   const [user, setUser] = useState<User | null>(null);
@@ -585,36 +589,151 @@ export const DriveReleasesView: React.FC<DriveReleasesViewProps> = ({
   const totalFilesToArchive = oldRootArchivesToMove.length + (willMoveOldLatestZip ? 1 : 0);
   const willCreateArchivedFolder = totalFilesToArchive > 0 && !folderInspection?.archivedFolder;
 
+  const hasDriveConfigured = Boolean(config.updater.manifestUrl);
+  const hasGithubConfigured = Boolean(config.updater.githubRepo);
+  const updaterConfigured = config.updater.enabled && (hasDriveConfigured || hasGithubConfigured);
+  const configuredSummary =
+    hasDriveConfigured && hasGithubConfigured
+      ? `Primary: ${config.updater.primarySource === 'github' ? 'GitHub' : 'Drive'}${config.updater.autoFallback ? ' + Fallback' : ''}`
+      : hasGithubConfigured
+      ? 'GitHub Releases'
+      : hasDriveConfigured
+      ? 'Google Drive'
+      : 'Not Linked Yet';
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Google Drive Releases &amp; WordPress Auto-Updater
+            Releases &amp; WordPress Auto-Updater
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Save compiled plugin releases directly to a folder in your Google Drive and deliver SHA-256 verified updates to installed WordPress sites.
+            Distribute SHA-256 verified plugin updates via Google Drive, GitHub Releases, or both with automatic fallback.
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium ${
-              config.updater.enabled && config.updater.manifestUrl
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                : 'border-slate-200 bg-slate-50 text-slate-600'
-            }`}
-          >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            {config.updater.enabled && config.updater.manifestUrl
-              ? `Updater Active · v${config.pluginVersion}`
-              : 'Updater Not Linked Yet'}
+        <div className="flex items-center gap-2 shrink-0 text-xs font-medium text-slate-600">
+          <ShieldCheck
+            className={`h-4 w-4 ${updaterConfigured ? 'text-emerald-600' : 'text-slate-400'}`}
+          />
+          <span className={updaterConfigured ? 'text-slate-900' : 'text-slate-600'}>
+            {updaterConfigured ? `Updater Active · ${configuredSummary}` : 'Updater Not Linked Yet'}
           </span>
+          <span aria-hidden="true" className="text-slate-300">
+            ·
+          </span>
+          <span className="font-mono tabular-nums text-slate-600">v{config.pluginVersion}</span>
         </div>
       </div>
 
-      {/* Auth Loading / Connect Gate */}
-      {isCheckingAuth ? (
+      {/* Dual-Source Delivery Priority & Channel Switcher */}
+      <section
+        aria-label="Update delivery source and priority"
+        className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between"
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-xs font-semibold text-slate-700 whitespace-nowrap">
+            Active Channel:
+          </span>
+          <div
+            role="tablist"
+            aria-label="Release channel"
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeChannel === 'drive'}
+              onClick={() => setActiveChannel('drive')}
+              className={`min-h-[36px] rounded-md px-3.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                activeChannel === 'drive'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Google Drive
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeChannel === 'github'}
+              onClick={() => setActiveChannel('github')}
+              className={`min-h-[36px] rounded-md px-3.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                activeChannel === 'github'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              GitHub Releases
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4 border-t border-slate-100 pt-3 lg:border-t-0 lg:pt-0">
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="updater-primary-source"
+              className="text-xs font-medium text-slate-600 whitespace-nowrap"
+            >
+              Primary Source:
+            </label>
+            <select
+              id="updater-primary-source"
+              value={config.updater.primarySource || 'drive'}
+              onChange={(e) => {
+                const nextPrimary: UpdateSource = e.target.value === 'github' ? 'github' : 'drive';
+                onChange({
+                  ...config,
+                  updater: {
+                    ...config.updater,
+                    primarySource: nextPrimary,
+                  },
+                });
+                onToast(
+                  `Primary update source set to ${
+                    nextPrimary === 'github' ? 'GitHub Releases' : 'Google Drive'
+                  }.`
+                );
+              }}
+              className="min-h-[38px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            >
+              <option value="drive">Google Drive</option>
+              <option value="github">GitHub Releases</option>
+            </select>
+          </div>
+
+          <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 whitespace-nowrap">
+            <input
+              type="checkbox"
+              checked={config.updater.autoFallback !== false}
+              onChange={(e) => {
+                onChange({
+                  ...config,
+                  updater: {
+                    ...config.updater,
+                    autoFallback: e.target.checked,
+                  },
+                });
+                onToast(
+                  e.target.checked
+                    ? 'Automatic fallback to secondary update source enabled.'
+                    : 'Automatic fallback disabled — only the primary source will be queried.'
+                );
+              }}
+              className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+            />
+            <span>Automatic fallback to secondary source</span>
+          </label>
+        </div>
+      </section>
+
+      {activeChannel === 'github' ? (
+        <GithubReleasesPanel config={config} onChange={onChange} onToast={onToast} />
+      ) : (
+        <>
+          {/* Auth Loading / Connect Gate */}
+          {isCheckingAuth ? (
         <div className="flex min-h-[200px] items-center justify-center rounded-xl border border-slate-200 bg-white p-8">
           <div className="flex items-center gap-2.5 text-sm font-medium text-slate-600">
             <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
@@ -1612,6 +1731,8 @@ export const DriveReleasesView: React.FC<DriveReleasesViewProps> = ({
             )}
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

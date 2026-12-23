@@ -46,6 +46,16 @@ function mergeCompanionModules(
         typeof saved.repoUrl === 'string' && saved.repoUrl.trim()
           ? saved.repoUrl.trim()
           : def.defaultRepoUrl,
+      primarySource:
+        saved.primarySource === 'github' || saved.primarySource === 'drive'
+          ? saved.primarySource
+          : def.primarySource,
+      autoFallback:
+        typeof saved.autoFallback === 'boolean' ? saved.autoFallback : def.autoFallback,
+      githubIncludePrereleases:
+        typeof saved.githubIncludePrereleases === 'boolean'
+          ? saved.githubIncludePrereleases
+          : def.githubIncludePrereleases,
     };
   });
 }
@@ -130,6 +140,14 @@ export function loadStudioConfig(): StudioConfig {
       updater: {
         ...structuredClone(DEFAULT_CONFIG.updater),
         ...(parsed.updater ?? {}),
+        primarySource:
+          parsed.updater?.primarySource === 'github' || parsed.updater?.primarySource === 'drive'
+            ? parsed.updater.primarySource
+            : DEFAULT_CONFIG.updater.primarySource,
+        autoFallback:
+          typeof parsed.updater?.autoFallback === 'boolean'
+            ? parsed.updater.autoFallback
+            : DEFAULT_CONFIG.updater.autoFallback,
       },
       companionModules: mergeCompanionModules(parsed.companionModules),
       conflictGuard: {
@@ -152,7 +170,11 @@ let lifecycleBound = false;
 
 function writeStudioConfigNow(config: StudioConfig): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    const safeClone = structuredClone(config) as unknown as Record<string, unknown>;
+    if (safeClone.updater && typeof safeClone.updater === 'object') {
+      delete (safeClone.updater as Record<string, unknown>).githubToken;
+    }
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(safeClone));
   } catch {
     // Ignore storage quota errors gracefully
   }
@@ -306,6 +328,14 @@ export function validateImportedConfig(rawJson: string): {
       updater: {
         ...structuredClone(DEFAULT_CONFIG.updater),
         ...(parsed.updater ?? {}),
+        primarySource:
+          parsed.updater?.primarySource === 'github' || parsed.updater?.primarySource === 'drive'
+            ? parsed.updater.primarySource
+            : DEFAULT_CONFIG.updater.primarySource,
+        autoFallback:
+          typeof parsed.updater?.autoFallback === 'boolean'
+            ? parsed.updater.autoFallback
+            : DEFAULT_CONFIG.updater.autoFallback,
       },
       companionModules: mergeCompanionModules(parsed.companionModules),
       conflictGuard: {
